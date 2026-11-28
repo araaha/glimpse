@@ -11,6 +11,10 @@ import (
 // password. A command that writes at once is shown at once.
 const promptGrace = 500 * time.Millisecond
 
+// minDecisionWait is the least time --quit-if-one-screen waits for piped input
+// after the prompt wait, so data already in the pipe is still seen.
+const minDecisionWait = 50 * time.Millisecond
+
 // awaitPrompt waits before glimpse takes over the terminal while piped input
 // is silent and another process may still be prompting on it, as in
 // sudo cmd | glimpse. sudo, ssh, and gpg turn echo off while reading a

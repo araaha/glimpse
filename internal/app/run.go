@@ -43,6 +43,19 @@ func (a *App) run(ctx context.Context, input io.ReadCloser, name string, screen 
 		a.Document.Close()
 		return fmt.Errorf("initialize terminal: %w", err)
 	}
+	// Deferred before Fini so that it runs after the terminal is restored.
+	var leave string
+	defer func() {
+		if leave == "" {
+			return
+		}
+		out := a.leaveOut
+		if out == nil {
+			out = os.Stdout
+		}
+		_, werr := io.WriteString(out, leave)
+		runErr = errors.Join(runErr, werr)
+	}()
 	defer screen.Fini()
 	screen.EnablePaste()
 	a.truecolor = screen.Colors() >= 1<<24
@@ -69,6 +82,10 @@ func (a *App) run(ctx context.Context, input io.ReadCloser, name string, screen 
 		return err
 	}
 	defer func() { runErr = errors.Join(runErr, s.close()) }()
+	if a.NoClear {
+		// Runs before s.close and Fini, while the last frame is still shown.
+		defer func() { leave = snapshotScreen(screen, s.layout.Body.Height) }()
+	}
 	tick := time.NewTicker(time.Second / 60)
 	defer tick.Stop()
 

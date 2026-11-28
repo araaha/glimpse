@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -34,6 +35,7 @@ type testViewer struct {
 	frames  <-chan ui.Frame
 	result  <-chan error
 	release func()
+	leave   *bytes.Buffer // what no-clear prints; read only after result
 }
 
 func startTestViewer(t *testing.T, options Options, input string, width, height int) testViewer {
@@ -59,6 +61,8 @@ func startReaderViewer(t *testing.T, options Options, reader io.ReadCloser, name
 		t.Fatal(err)
 	}
 	screen := unsuspendedScreen{mock}
+	leave := new(bytes.Buffer)
+	application.leaveOut = leave
 	recorder := &recordingRenderer{ui.NewTerminal(screen), make(chan ui.Frame, 32)}
 	application.Renderer = recorder
 	ctx, cancel := context.WithCancel(context.Background())
@@ -79,7 +83,7 @@ func startReaderViewer(t *testing.T, options Options, reader io.ReadCloser, name
 	waitFrame(t, recorder.frames, func(frame ui.Frame) bool {
 		return (len(frame.Lines) > 0 || empty) && !frame.Reading
 	})
-	return testViewer{app: application, screen: screen, frames: recorder.frames, result: result}
+	return testViewer{app: application, screen: screen, frames: recorder.frames, result: result, leave: leave}
 }
 
 func (v testViewer) press(keys ...string) {

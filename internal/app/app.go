@@ -27,6 +27,8 @@ type Options struct {
 	IncrementalSearch bool
 	NoSearchHighlight bool
 	NoWrap            bool
+	NoClear           bool // leave the last screen of text in the terminal on exit
+	QuitIfOneScreen   bool // read by the command, which prints input that fits on a screen instead of running the pager
 	LineNumbers       bool
 	HexColors         bool
 	Storage           pager.StorageOptions
@@ -71,6 +73,8 @@ type App struct {
 	FilenameStyle                 string // statusline filename style: full, short, or tail
 	JumpTarget                    JumpTarget
 	runs                          map[keybind.Action]RunCommand
+	NoClear                       bool      // print the last screen of text after leaving the alternate screen
+	leaveOut                      io.Writer // where NoClear prints; nil is standard output
 }
 
 // New creates document storage and view state without initializing a terminal.
@@ -171,6 +175,7 @@ func New(options Options) (*App, error) {
 		SearchHighlight:   highlight,
 		JumpTarget:        options.JumpTarget,
 		runs:              runs,
+		NoClear:           options.NoClear,
 		LineNumberStyle:   numbers,
 		UnprintableStyle:  unprintable,
 		unprintableChar:   options.UnprintableChar,

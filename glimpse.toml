@@ -21,6 +21,17 @@
 #   -2  like -1, with the statusline initially hidden
 #cmdheight = 0
 
+# Print the input and exit, without paging, if all of it fits on the screen
+# (the whole terminal height, with wrapped lines counted as several rows), like
+# less -F. A stream still open after half a second is paged as usual, and so is
+# input with control characters or escape sequences other than SGR styles, and
+# any input while following (follow or follow-name).
+#quit-if-one-screen = false
+
+# Leave the last screen of text in the terminal on exit instead of restoring
+# what was there before, like less -X.
+#no-clear = false
+
 # Keep the view at the end of the input as it grows (toggle with F).
 #follow = false
 

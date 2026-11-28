@@ -40,6 +40,25 @@ can be answered first.
 .SH OPTIONS
 .SS Viewing
 .TP
+.BR \-F ", " \-\-quit\-if\-one\-screen
+Print the input and exit without paging if all of it fits on the screen, like
+.BR "less \-F" .
+The whole terminal height counts, and with wrapping long lines take several
+rows; the input is printed unchanged, including ANSI styles.
+Input with other control characters or escape sequences (anything but tab,
+carriage return, backspace and SGR styling), or much larger than a screen, is
+paged instead, and nothing is printed with
+.B \-\-follow
+or
+.BR \-\-follow\-name .
+Piped input is judged once it ends or outgrows the screen; a stream still open
+and short after half a second is paged as usual.
+.TP
+.B \-\-no\-clear
+Leave the last screen of text in the terminal on exit instead of restoring the
+previous screen, like
+.BR "less \-X" .
+.TP
 .B \-\-follow
 Keep the view at the end of the input as it grows (toggle with
 .BR F ).

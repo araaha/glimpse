@@ -40,6 +40,7 @@ Table of Contents
     * [Searching](#searching)
     * [Filtering](#filtering)
     * [Commands](#commands)
+* [Short input and exit](#short-input-and-exit)
 * [Configuration](#configuration)
     * [Key bindings](#key-bindings)
     * [Running commands](#running-commands)
@@ -313,6 +314,25 @@ filter's pattern as the search.
 | `:q`, `:quit` | Quit |
 
 <kbd>Tab</kbd> completes commands and option names.
+
+Short input and exit
+--------------------
+
+Both are off by default.
+
+- `-F`, `--quit-if-one-screen` prints the input and exits without paging when
+  all of it fits on the screen, like `less -F`. The whole terminal height
+  counts, and with wrapping on (the default) long lines take several rows; the
+  text is printed as it came, ANSI styles included. Input containing other
+  control characters or escape sequences (anything but tab, carriage return,
+  backspace and SGR styling) is paged instead, as is input much larger than a
+  screen, and nothing is printed with `--follow` or `--follow-name`. Piped input
+  is judged once it ends or outgrows the screen. A stream that is still open and
+  fits after half a second is paged as usual.
+- `--no-clear` leaves the last screen of text in the terminal after quitting,
+  like `less -X`, instead of restoring what was there before. Glimpse still
+  uses the alternate screen while running, then prints the visible lines, with
+  their styles, to the normal screen on exit.
 
 Configuration
 -------------

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/araaha/glimpse/internal/app"
 	"github.com/araaha/glimpse/internal/pager"
@@ -71,7 +72,28 @@ func newRoot(run runner, checkTerminal func(io.Writer) error) *cobra.Command {
 				return err
 			}
 			if checkTerminal != nil {
+				started := time.Now()
 				awaitPipedPrompt(cmd.Context(), input)
+				// Following means paging, whatever the size of the input.
+				if options.QuitIfOneScreen && !options.Follow && !options.FollowName {
+					width, height, err := terminalSize(cmd.OutOrStdout())
+					if err == nil {
+						screen := oneScreen{Width: width, Height: height, Wrap: !options.NoWrap, Wide: options.AmbiguousWidth == 2, Unprintable: options.UnprintableChar}
+						// The prompt wait already used part of the grace period.
+						wait := max(promptGrace-time.Since(started), minDecisionWait)
+						rest, printed, err := quitIfOneScreen(input, cmd.OutOrStdout(), screen, wait)
+						if rest != nil {
+							input = rest
+						}
+						if err != nil || printed {
+							if rest != nil {
+								rest.Close()
+							}
+							application.Document.Close()
+							return err
+						}
+					}
+				}
 			}
 			return run(cmd.Context(), application, input, name)
 		},
@@ -93,6 +115,8 @@ func newRoot(run runner, checkTerminal func(io.Writer) error) *cobra.Command {
 	root.Flags().Int("chunk-size", 64*1024, "input storage chunk size in bytes")
 	root.Flags().Bool("follow", false, "follow the end of incoming input")
 	root.Flags().Bool("follow-name", false, "watch a file by name, reopening it after rotation or replacement, instead of by descriptor")
+	root.Flags().BoolP("quit-if-one-screen", "F", false, "print the input and exit if it fits on one screen, instead of paging it")
+	root.Flags().Bool("no-clear", false, "leave the last screen of text in the terminal on exit")
 	root.Flags().Bool("smart-case", false, "ignore search case unless the query contains an uppercase letter")
 	root.Flags().Bool("ignore-case", false, "ignore search case, including uppercase queries")
 	root.Flags().Bool("case-sensitive", false, "match search case exactly")
@@ -188,7 +212,7 @@ func readOptions(config *viper.Viper, cmd *cobra.Command) (app.Options, error) {
 		return app.Options{}, fmt.Errorf("ambiguous-width must be 1 or 2")
 	}
 	options := app.Options{
-		CmdHeight: ui.CmdHeight(cfg.CmdHeight), ChunkSize: cfg.ChunkSize, Follow: cfg.Follow, FollowName: cfg.FollowName, Label: cfg.Label,
+		CmdHeight: ui.CmdHeight(cfg.CmdHeight), ChunkSize: cfg.ChunkSize, NoClear: cfg.NoClear, QuitIfOneScreen: cfg.QuitIfOneScreen, Follow: cfg.Follow, FollowName: cfg.FollowName, Label: cfg.Label,
 		AmbiguousWidth: cfg.Display.AmbiguousWidth, NoWrap: !cfg.Display.Wrap, LineNumbers: cfg.Display.LineNumbers, HexColors: cfg.Display.HexColors,
 		IncrementalSearch: cfg.Search.Incremental, NoSearchHighlight: !cfg.Search.Highlight, Literal: !cfg.Search.Regex,
 		MetadataBudget: cfg.Storage.MetadataBudget, MetadataQuota: cfg.Storage.MetadataQuota,
