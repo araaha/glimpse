@@ -18,6 +18,7 @@ type Options struct {
 	ChunkSize         int
 	Follow            bool
 	FollowName        bool
+	StartLine         int    // open at this line, like :N; 0 for the start (or the end when following)
 	Label             string // statusline name for the input instead of its path
 	Keybinds          map[string][]string
 	SmartCase         bool
@@ -63,6 +64,7 @@ type App struct {
 	metadataBudget, metadataQuota int64
 	wideAmbiguous                 bool
 	follow, followName            bool
+	StartLine                     int    // from Options
 	Label                         string // statusline name for the input; empty shows its path
 	Statusline                    *ui.Statusline
 	SearchHighlight               tcell.Style
@@ -170,6 +172,7 @@ func New(options Options) (*App, error) {
 		wideAmbiguous:     options.AmbiguousWidth == 2,
 		follow:            options.Follow,
 		followName:        options.FollowName,
+		StartLine:         options.StartLine,
 		Label:             options.Label,
 		Statusline:        statusline,
 		SearchHighlight:   highlight,

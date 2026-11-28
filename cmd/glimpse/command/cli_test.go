@@ -58,7 +58,7 @@ func TestCompletion(t *testing.T) {
 		}
 	}
 	// Nushell splits a declared --wrap=false into two arguments.
-	if out, _ := execute(t, "", "--completion", "nushell"); strings.Contains(out, "--wrap") || !strings.Contains(out, "--retention: string@") {
+	if out, _ := execute(t, "", "--completion", "nushell"); strings.Contains(out, "--wrap") || !strings.Contains(out, "--retention: string@") || !strings.Contains(out, "...args: path") {
 		t.Fatalf("nushell extern declares boolean flags or lacks value completion:\n%s", out)
 	}
 	// Completion scripts call back into the hidden __complete command.

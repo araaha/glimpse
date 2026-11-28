@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,13 +37,20 @@ func newRoot(run runner, checkTerminal func(io.Writer) error) *cobra.Command {
 	var configFile string
 
 	root := &cobra.Command{
-		Use:           "glimpse [FILE]",
-		Short:         "A terminal pager",
-		Args:          cobra.MaximumNArgs(1),
+		Use:   "glimpse [+N] [FILE]",
+		Short: "A terminal pager",
+		Args: func(_ *cobra.Command, args []string) error {
+			_, _, err := splitStartLine(args)
+			return err
+		},
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version(),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			startLine, args, err := splitStartLine(args)
+			if err != nil {
+				return err
+			}
 			if shell, _ := cmd.Flags().GetString("completion"); shell != "" {
 				return writeCompletion(cmd.Root(), cmd.OutOrStdout(), shell)
 			}
@@ -59,6 +68,7 @@ func newRoot(run runner, checkTerminal func(io.Writer) error) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			options.StartLine = startLine
 			if options.Label == "" && (len(args) == 0 || args[0] == "-") {
 				// man(1) names the page it pipes, e.g. "ls(1)".
 				options.Label = os.Getenv("MAN_PN")
@@ -294,4 +304,31 @@ func openInput(stdin io.Reader, args []string) (io.ReadCloser, string, error) {
 		return input, "", nil
 	}
 	return io.NopCloser(stdin), "", nil
+}
+
+// splitStartLine separates a +N argument (digits only) from the file
+// arguments; anything else starting with "+" is a file name. At most one
+// +N and one file are allowed, in either order. +0 means no start line.
+func splitStartLine(args []string) (int, []string, error) {
+	line, found := 0, false
+	var files []string
+	for _, arg := range args {
+		digits := strings.TrimPrefix(arg, "+")
+		if digits == arg || digits == "" || strings.Trim(digits, "0123456789") != "" {
+			files = append(files, arg)
+			continue
+		}
+		if found {
+			return 0, nil, fmt.Errorf("only one +N start line is allowed")
+		}
+		n, err := strconv.Atoi(digits)
+		if err != nil || n > math.MaxInt32 {
+			n = math.MaxInt32 // Too large to count: the last line.
+		}
+		line, found = n, true
+	}
+	if len(files) > 1 {
+		return 0, nil, fmt.Errorf("accepts at most 1 file, received %d", len(files))
+	}
+	return line, files, nil
 }

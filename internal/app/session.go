@@ -96,6 +96,11 @@ func (a *App) newSession(ctx context.Context, screen tcell.Screen, name string) 
 		layout: a.UI.Layout(screen.Size()), indexedWrap: a.Wrap,
 		previousLength: -1, previousIndexed: -1,
 	}
+	if a.StartLine > 0 {
+		// An explicit start line wins over following; F and G resume it.
+		s.view.follow = false
+		s.jumpLine(a.StartLine)
+	}
 	if s.display == "" && name != "" {
 		s.display, s.displayPath = ui.FormatFilename(name, a.FilenameStyle), true
 	}
@@ -265,9 +270,12 @@ func (s *session) updateText() error {
 		s.dirty = true
 	}
 	pending := s.indexing()
-	if s.pendingLine > 0 && (s.pendingLine <= s.text.LineCount() || !pending) {
+	// Rolling retention renumbers lines after a discard, so a wait would
+	// never resolve to the requested line: jump to what is available.
+	discarded := !s.Document.RetainsAll() && s.Document.Start() > 0
+	if s.pendingLine > 0 && (s.pendingLine <= s.text.LineCount() || (!pending && !s.reading) || discarded) {
 		s.view.top = s.jumpTop(s.text.LineRow(s.pendingLine))
-		s.pendingLine = 0
+		s.pendingLine, s.dirty = 0, true
 	}
 	if s.hasPendingOffset && (s.pendingOffset < s.text.Indexed() || !pending) {
 		s.view.top = s.text.RowAt(s.pendingOffset)

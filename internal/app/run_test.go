@@ -36,6 +36,7 @@ type testViewer struct {
 	result  <-chan error
 	release func()
 	leave   *bytes.Buffer // what no-clear prints; read only after result
+	first   ui.Frame      // the first complete frame
 }
 
 func startTestViewer(t *testing.T, options Options, input string, width, height int) testViewer {
@@ -80,10 +81,10 @@ func startReaderViewer(t *testing.T, options Options, reader io.ReadCloser, name
 			t.Error("viewer did not stop")
 		}
 	})
-	waitFrame(t, recorder.frames, func(frame ui.Frame) bool {
+	first := waitFrame(t, recorder.frames, func(frame ui.Frame) bool {
 		return (len(frame.Lines) > 0 || empty) && !frame.Reading
 	})
-	return testViewer{app: application, screen: screen, frames: recorder.frames, result: result, leave: leave}
+	return testViewer{app: application, screen: screen, frames: recorder.frames, result: result, leave: leave, first: first}
 }
 
 func (v testViewer) press(keys ...string) {

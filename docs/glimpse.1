@@ -4,16 +4,50 @@ glimpse \- a terminal pager for files and streams
 .SH SYNOPSIS
 .B glimpse
 .RI [ OPTIONS ]
+.RB [ + \fIN\fP ]
 .RI [ FILE | \- ]
 .br
 .IB command " | glimpse"
 .RI [ OPTIONS ]
+.RB [ + \fIN\fP ]
 .SH DESCRIPTION
 .B glimpse
 shows a file, or its standard input, one screen at a time.
 It stays responsive on very large files and on indefinitely long lines,
 renders ANSI colors and man-page overstrikes safely, and never passes
 terminal control sequences from the input through to the terminal.
+.PP
+.BI + N
+opens at line
+.IR N ,
+placed at the jump target as
+.B :\fIN\fP
+does; it may come before or after
+.IR FILE ,
+takes precedence over
+.B \-\-follow
+for the initial position, and
+.B +0
+is ignored.
+Any other argument starting with
+.B +
+is a file name; to open a file named like
+.BR +5 ,
+write
+.BR ./+5 .
+On a stream that is still open,
+.BI + N
+(like
+.B :\fIN\fP
+and
+.BI \fIN\fPG )
+waits until line
+.I N
+arrives; moving or opening a prompt cancels the wait.
+With
+.BR \-F ,
+input that fits on one screen is still printed in full regardless of
+.BI + N .
 .PP
 Regular files are read in place and watched for appends, truncation, and
 (with

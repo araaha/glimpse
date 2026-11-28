@@ -198,11 +198,20 @@ Usage
 
 ```sh
 glimpse FILE
+glimpse +N FILE
 command | glimpse
 ```
 
 With no file, or `-`, glimpse reads standard input. Keys are read from the
 terminal, so piped input works.
+
+`+N` (digits only, before or after the file) opens at line N, placed at the
+jump target as `:N` does. It takes precedence over `--follow` for the initial
+position, and `+0` is ignored. Any other argument starting with `+` is a file
+name; to open a file named like `+5`, write `./+5`. On a stream that is still
+open, `+N` (like `:N` and `NG`) waits until line N arrives; moving or opening a
+prompt cancels the wait. With `-F`, input that fits on one screen is still
+printed in full regardless of `+N`.
 
 > [!NOTE]
 > When standard output is not a terminal, glimpse copies its input unchanged,

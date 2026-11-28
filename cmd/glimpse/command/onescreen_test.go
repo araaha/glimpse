@@ -451,3 +451,75 @@ func TestQuitIfOneScreenClosesOnPrintError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestStartLineArguments(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "f")
+	plusDir := t.TempDir()
+	plus := filepath.Join(plusDir, "+x")
+	for _, path := range []string{file, plus} {
+		if err := os.WriteFile(path, []byte("a\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		name  string
+		args  []string
+		line  int
+		input string // expected file name, "" for stdin
+		fail  bool
+	}{
+		{"before file", []string{"+5", file}, 5, file, false},
+		{"after file", []string{file, "+7"}, 7, file, false},
+		{"stdin dash", []string{"+5", "-"}, 5, "", false},
+		{"stdin", []string{"+5"}, 5, "", false},
+		{"zero", []string{"+0", file}, 0, file, false},
+		{"zeros", []string{"+00", file}, 0, file, false},
+		{"flag after", []string{"+5", "--follow", file}, 5, file, false},
+		{"after double dash", []string{"--", "+5"}, 5, "", false},
+		{"huge int64", []string{"+9999999999", file}, 2147483647, file, false},
+		{"huge", []string{"+99999999999999999999", file}, 2147483647, file, false},
+		{"two files", []string{file, file}, 0, "", true},
+		{"two start lines", []string{"+1", "+2", file}, 0, "", true},
+		{"start line and two files", []string{"+1", file, file}, 0, "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var line int
+			var name string
+			root := newRoot(func(_ context.Context, application *app.App, in io.ReadCloser, n string) error {
+				line, name = application.StartLine, n
+				application.Document.Close()
+				return in.Close()
+			}, func(io.Writer) error { return nil })
+			root.SetIn(strings.NewReader("a\n"))
+			root.SetArgs(tt.args)
+			err := root.Execute()
+			if tt.fail {
+				if err == nil {
+					t.Fatal("expected an error")
+				}
+				return
+			}
+			if err != nil || line != tt.line || name != tt.input {
+				t.Fatalf("StartLine = %d, name = %q, err = %v", line, name, err)
+			}
+		})
+	}
+	// A non-numeric +x names a file.
+	t.Chdir(plusDir)
+	var name string
+	root := newRoot(func(_ context.Context, _ *app.App, in io.ReadCloser, n string) error { name = n; return in.Close() }, func(io.Writer) error { return nil })
+	root.SetArgs([]string{"+x"})
+	if err := root.Execute(); err != nil || name != "+x" {
+		t.Fatalf("name = %q, err = %v", name, err)
+	}
+}
+
+func TestSplitStartLineFileNames(t *testing.T) {
+	for _, name := range []string{"./+5", "++5", "+", "+5a"} {
+		line, files, err := splitStartLine([]string{name})
+		if err != nil || line != 0 || len(files) != 1 || files[0] != name {
+			t.Errorf("%q: line = %d, files = %q, err = %v", name, line, files, err)
+		}
+	}
+}
