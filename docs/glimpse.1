@@ -399,7 +399,21 @@ and
 go to the first matching line at or after line
 .IR N .
 .PP
-The filter's pattern also becomes the search: its matches are highlighted, and
+A pattern starting with
+.B !
+shows only the lines that do not hold a match, as in
+.BR &!error .
+An inverse filter's pattern does not become the search
+and is not highlighted while typed, so the earlier search stays.
+A
+.B \e!
+at the very start of the pattern matches a literal
+.BR ! ,
+and is not special anywhere else.
+An unfinished last line that is shown because it does not match
+stays shown as it grows, even if the finished line would match.
+.PP
+Except for an inverse filter, the filter's pattern also becomes the search: its matches are highlighted, and
 .B n
 and
 .B N
@@ -416,7 +430,7 @@ without changing a search made since.
 followed by Enter, or
 .BR :nofilter ,
 shows every line again, keeping the line at the jump target in view
-and the filter's pattern as the search.
+and the filter's pattern as the search (an inverse filter leaves the search alone).
 A new filter replaces the previous one.
 Styles do not carry over from a hidden line to the next one shown.
 Filtering is not available with
@@ -432,7 +446,10 @@ Go to the first or last line.
 .TP
 .BI ":filter " PATTERN
 Show only lines matching
-.IR PATTERN ;
+.IR PATTERN ,
+or with a leading
+.BR ! ,
+only lines that do not match;
 see
 .BR FILTERING .
 .TP

@@ -53,6 +53,7 @@ func helpLines(view, prompt *keybind.Matcher, runs map[keybind.Action]RunCommand
 		{":N", "go to line N"},
 		{":top  :bottom", "go to the first or last line"},
 		{":filter PATTERN", "show only lines matching PATTERN"},
+		{":filter !PATTERN", "show only lines not matching PATTERN"},
 		{":nofilter", "show every line again"},
 		{":marks", "list the marks"},
 		{":delmarks a b  :delmarks!", "delete marks, or all of them"},

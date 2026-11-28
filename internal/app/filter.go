@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/araaha/glimpse/internal/filter"
@@ -17,7 +18,9 @@ import (
 // plain to be restored. Positions waiting for the filter to reach them are
 // document offsets and lines.
 type filterState struct {
-	query   string
+	query   string // as typed, with any leading !
+	pattern string // the text that is matched
+	invert  bool   // show the lines that do not match
 	source  *filter.Source
 	plain   *ui.Text
 	id      uint64 // tells count keys of successive filters apart
@@ -33,6 +36,22 @@ type filterState struct {
 	hasPendingOffset bool
 	pendingLine      int
 	wantBottom       bool // G waits for the last matching line of ended input
+}
+
+// parseFilter splits the text of a filter into its pattern and whether the
+// filter is inverse: a leading ! shows the lines that do not match, and \! at
+// the start matches a literal !.
+func parseFilter(text string) (pattern string, invert bool, err error) {
+	switch {
+	case strings.HasPrefix(text, "!"):
+		if text == "!" {
+			return "", false, errors.New("filter requires a pattern after !")
+		}
+		return text[1:], true, nil
+	case strings.HasPrefix(text, `\!`):
+		return text[1:], false, nil
+	}
+	return text, false, nil
 }
 
 // filtered reports whether the view shows only matching lines.
@@ -99,7 +118,12 @@ func (s *session) setFilter(query string) error {
 	if query == "" {
 		return s.clearFilter()
 	}
-	if err := s.query(query).Validate(); err != nil {
+	pattern, invert, err := parseFilter(query)
+	if err != nil {
+		s.search.message = err.Error()
+		return nil
+	}
+	if err := s.query(pattern).Validate(); err != nil {
 		s.search.message = err.Error()
 		return nil
 	}
@@ -108,7 +132,11 @@ func (s *session) setFilter(query string) error {
 		return nil
 	}
 	origin, following := s.targetOffset(), s.view.follow
-	source := filter.New(s.Document, s.query(query), search.Options{Workers: max(1, runtime.GOMAXPROCS(0)-1)}, s.metadataQuota)
+	create := filter.New
+	if invert {
+		create = filter.NewInverse
+	}
+	source := create(s.Document, s.query(pattern), search.Options{Workers: max(1, runtime.GOMAXPROCS(0)-1)}, s.metadataQuota)
 	text, err := s.newText(source)
 	if err != nil {
 		return err
@@ -117,7 +145,8 @@ func (s *session) setFilter(query string) error {
 		return errors.Join(err, text.Close())
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	s.filter.query, s.filter.source, s.filter.cancel, s.filter.plain = query, source, cancel, s.text
+	s.filter.query, s.filter.pattern, s.filter.invert = query, pattern, invert
+	s.filter.source, s.filter.cancel, s.filter.plain = source, cancel, s.text
 	s.filter.id++
 	s.filter.origin, s.filter.reported, s.filter.woken = origin, false, -1
 	s.filter.workers.Add(1)
@@ -163,7 +192,8 @@ func (s *session) stopFilter() error {
 	s.filter.cancel()
 	s.filter.workers.Wait()
 	err := s.text.Close()
-	s.text, s.filter.plain, s.filter.source, s.filter.query = s.filter.plain, nil, nil, ""
+	s.text, s.filter.plain, s.filter.source = s.filter.plain, nil, nil
+	s.filter.query, s.filter.pattern, s.filter.invert = "", "", false
 	return err
 }
 
@@ -196,7 +226,14 @@ func (s *session) updateFilter() {
 		if err := source.Err(); err != nil {
 			s.search.message, s.filter.reported, s.dirty = fmt.Sprintf("Filter: %v", err), true, true
 		} else if source.Final() && source.Count() == 0 {
-			s.search.message, s.filter.reported, s.dirty = "Pattern not found: &"+s.filter.query, true, true
+			message := "Pattern not found: &" + s.filter.query
+			if s.filter.invert {
+				message = "Every line matches: &" + s.filter.query
+				if s.Document.Len() == 0 {
+					message = "No lines: &" + s.filter.query
+				}
+			}
+			s.search.message, s.filter.reported, s.dirty = message, true, true
 		}
 	}
 	if s.filter.hasPendingOffset {

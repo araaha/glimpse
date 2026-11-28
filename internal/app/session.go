@@ -583,8 +583,20 @@ func (s *session) showPrompt(frame *ui.Frame) {
 	frame.Search = prefix + string(p.text)
 	frame.Ghost = p.ghost()
 	if !p.command && len(p.text) > 0 {
-		if err := s.query(string(p.text)).Validate(); err != nil {
-			frame.Ghost = "  " + err.Error()
+		text := string(p.text)
+		if p.filter {
+			pattern, _, err := parseFilter(text)
+			if err != nil {
+				frame.Ghost = "  " + err.Error()
+				text = ""
+			} else {
+				text = pattern
+			}
+		}
+		if text != "" {
+			if err := s.query(text).Validate(); err != nil {
+				frame.Ghost = "  " + err.Error()
+			}
 		}
 	}
 	frame.SearchActive = true

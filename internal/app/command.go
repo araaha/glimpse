@@ -45,7 +45,7 @@ func (a *App) command(input string) (commandResult, error) {
 		return commandResult{}, nil
 	}
 	if name, pattern, _ := strings.Cut(strings.TrimLeft(input, " \t"), " "); name == "filter" {
-		if pattern = strings.TrimSpace(pattern); pattern == "" {
+		if pattern = strings.TrimSpace(pattern); pattern == "" || pattern == "!" {
 			return commandResult{}, fmt.Errorf("filter requires a pattern; :nofilter clears it")
 		}
 		return commandResult{filter: true, query: pattern}, nil

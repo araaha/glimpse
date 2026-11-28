@@ -314,7 +314,7 @@ var Descriptions = map[Action]string{
 	SearchNext:         "repeat the search",
 	SearchPrevious:     "repeat the search in the opposite direction",
 	CommandInput:       "enter a : command",
-	FilterInput:        "show only lines matching a pattern; empty shows every line",
+	FilterInput:        "show only lines matching a pattern, or with a leading ! the others; empty shows every line",
 	SetMark:            "mark the line at the jump target: m then a letter",
 	JumpToMark:         "go to a marked line: ' then a letter, or ' for the previous position",
 	ToggleWrap:         "toggle line wrapping",

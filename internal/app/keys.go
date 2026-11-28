@@ -396,15 +396,16 @@ func (s *session) execute(input string) (quit bool) {
 
 // applyFilter sets or clears the filter. A filter that is set also becomes the
 // search, as in ov, so its matches are highlighted and n and N step through
-// them; clearing it keeps that search. Reloads refilter with setFilter alone,
+// them; clearing it keeps that search, and so does an inverse filter, whose
+// pattern matches none of the lines shown. Reloads refilter with setFilter alone,
 // leaving any later search in place.
 func (s *session) applyFilter(query string) (quit bool) {
 	if err := s.setFilter(query); err != nil {
 		s.search.message = fmt.Sprintf("Filter: %v", err)
 		return false
 	}
-	if query != "" && s.filtered() && s.filter.query == query {
-		s.search.query, s.search.backward, s.search.matched = query, false, false
+	if query != "" && s.filtered() && s.filter.query == query && !s.filter.invert {
+		s.search.query, s.search.backward, s.search.matched = s.filter.pattern, false, false
 	}
 	return false
 }
@@ -444,8 +445,8 @@ func (s *session) preview() {
 func (s *session) previewFilter(p *prompt) {
 	s.search.stop()
 	s.search.restore()
-	if query := string(p.text); query != "" && s.query(query).Validate() == nil {
-		s.search.query, s.search.backward, s.search.matched = query, false, false
+	if pattern, invert, err := parseFilter(string(p.text)); err == nil && pattern != "" && !invert && s.query(pattern).Validate() == nil {
+		s.search.query, s.search.backward, s.search.matched = pattern, false, false
 	}
 }
 

@@ -20,7 +20,8 @@ type LineScan struct {
 	Runs        []LineRun
 	Lines       int64
 	Tail        int64
-	TailMatched bool // Runs ends with the partial line from Tail
+	TailMatched bool  // Runs ends with the partial line from Tail
+	FirstEnd    int64 // where the first line ends, or the end of the range if it has not
 }
 
 // MatchingLines scans [start, end) for lines holding a match of query, in
@@ -32,7 +33,7 @@ func MatchingLines(ctx context.Context, source Source, query Query, start, end i
 		return LineScan{}, err
 	}
 	if start >= end {
-		return LineScan{Tail: start}, nil
+		return LineScan{Tail: start, FirstEnd: start}, nil
 	}
 	bounds, err := chunkBounds(source, start, end, options.ChunkSize)
 	if err != nil {
@@ -66,7 +67,11 @@ func MatchingLines(ctx context.Context, source Source, query Query, start, end i
 		if !last && tail < chunkEnd {
 			ends, tail = append(ends, chunkEnd), chunkEnd
 		}
-		result := scanned{LineScan: LineScan{Lines: int64(len(ends)), Tail: tail}, start: chunkStart, end: chunkEnd, straddled: straddled}
+		firstEnd := chunkEnd
+		if len(ends) > 0 {
+			firstEnd = ends[0]
+		}
+		result := scanned{LineScan: LineScan{Lines: int64(len(ends)), Tail: tail, FirstEnd: firstEnd}, start: chunkStart, end: chunkEnd, straddled: straddled}
 		mark := func(line int64) {
 			lineStart, lineEnd := chunkStart, chunkEnd
 			if line > 0 {
@@ -121,6 +126,7 @@ func MatchingLines(ctx context.Context, source Source, query Query, start, end i
 		results = append(results[:i+1], results[i+2:]...)
 	}
 	var total LineScan
+	total.FirstEnd = results[0].FirstEnd
 	for _, result := range results {
 		for _, run := range result.Runs {
 			run.Line += total.Lines

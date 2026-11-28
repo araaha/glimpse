@@ -1,5 +1,6 @@
 // Package filter presents the lines of a document that match a query as a
-// document of their own, which grows as the matching lines are found.
+// document of their own, which grows as the matching lines are found. An
+// inverse source shows the lines that do not match instead.
 package filter
 
 import (
@@ -28,6 +29,10 @@ type segment struct {
 
 func (s segment) realEnd() int64 { return s.real + s.length }
 
+// updateChunk is the least a window of one update scans per worker; tests
+// shrink it to reach the window paths.
+var updateChunk = int64(search.DefaultChunkSize)
+
 // segmentBytes is the memory a segment takes, counted against the quota.
 const segmentBytes = 48
 
@@ -38,6 +43,7 @@ type Source struct {
 	query    search.Query
 	options  search.Options
 	quota    int64 // the most bytes of segments to keep
+	invert   bool  // show the lines that do not match
 
 	mu          sync.RWMutex
 	segments    []segment
@@ -68,6 +74,13 @@ func New(document search.Source, query search.Query, options search.Options, quo
 		decided: start, decidedLine: 1, scanned: start, line: 1,
 		wake: make(chan struct{}, 1),
 	}
+}
+
+// NewInverse is like New, but shows the lines that do not match query.
+func NewInverse(document search.Source, query search.Query, options search.Options, quota int64) *Source {
+	s := New(document, query, options, quota)
+	s.invert = true
+	return s
 }
 
 // Wake asks Run to look for more input; complete reports that the document's
@@ -106,7 +119,7 @@ func (s *Source) Run(ctx context.Context) {
 func (s *Source) update(ctx context.Context) error {
 	complete := s.complete.Load()
 	end := s.document.Len()
-	window := max(s.options.ChunkSize, search.DefaultChunkSize) * int64(max(1, s.options.Workers))
+	window := max(s.options.ChunkSize, updateChunk) * int64(max(1, s.options.Workers))
 	size := window
 	for {
 		stop := min(end, s.scanned+size)
@@ -139,14 +152,53 @@ func (s *Source) update(ctx context.Context) error {
 	return nil
 }
 
+// complement turns the runs of matching lines of a scan from s.scanned to stop
+// into the runs of the lines between them, including the partial line.
+func (s *Source) complement(scan search.LineScan, stop int64, partial bool) []search.LineRun {
+	total, end := scan.Lines, scan.Tail
+	if partial && scan.Tail < stop {
+		total, end = total+1, stop
+	}
+	var runs []search.LineRun
+	line, offset := int64(0), s.scanned
+	for _, run := range scan.Runs {
+		if run.Line > line {
+			runs = append(runs, search.LineRun{Start: offset, End: run.Start, Line: line, Lines: run.Line - line})
+		}
+		line, offset = run.Line+run.Lines, run.End
+	}
+	if line < total {
+		runs = append(runs, search.LineRun{Start: offset, End: end, Line: line, Lines: total - line})
+	}
+	return runs
+}
+
 // add appends the matching lines of a scan from s.scanned to stop.
+//
+// An inverse source never takes back what it has shown, so that its length
+// only grows: an unfinished last line, shown because it did not match while the
+// input was complete, stays shown and is extended as it grows, even if the
+// finished line would now match.
 func (s *Source) add(scan search.LineScan, stop int64, partial bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, run := range scan.Runs {
+	wasOpen := s.open
+	runs := scan.Runs
+	if s.invert {
+		runs = s.complement(scan, stop, partial)
+		if s.open {
+			// The open line is shown whatever it has become: extend it, and
+			// leave it out of the lines still to be decided.
+			// The scan keeps its first line, so no run starts with it.
+			last := &s.segments[len(s.segments)-1]
+			s.length += scan.FirstEnd - last.realEnd()
+			last.length = scan.FirstEnd - last.real
+		}
+	}
+	for _, run := range runs {
 		lines := run.Lines
 		n := len(s.segments)
-		if s.open && run.Line == 0 {
+		if s.open && !s.invert && run.Line == 0 {
 			// The last line shown has grown since: extend it.
 			last := &s.segments[n-1]
 			s.length += run.End - last.realEnd()
@@ -162,7 +214,11 @@ func (s *Source) add(scan search.LineScan, stop int64, partial bool) error {
 			continue
 		}
 		if int64(n+1)*segmentBytes > s.quota {
-			return fmt.Errorf("too many separate matching lines; increase storage.metadata-quota")
+			kind := "matching"
+			if s.invert {
+				kind = "non-matching"
+			}
+			return fmt.Errorf("too many separate %s lines; increase storage.metadata-quota", kind)
 		}
 		vline := int64(1)
 		if n > 0 {
@@ -177,6 +233,10 @@ func (s *Source) add(scan search.LineScan, stop int64, partial bool) error {
 	s.line += scan.Lines
 	s.scanned = scan.Tail
 	s.open = partial && scan.TailMatched
+	if s.invert {
+		// The tail is shown if it does not match, or if it is the open line.
+		s.open = partial && scan.Tail < stop && (!scan.TailMatched || wasOpen && scan.Lines == 0)
+	}
 	s.decided, s.decidedLine = scan.Tail, s.line
 	if partial {
 		s.decided = stop

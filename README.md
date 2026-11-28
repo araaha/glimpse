@@ -297,14 +297,24 @@ followed log keeps up with new lines:
 journalctl -f | glimpse --follow   # then &error
 ```
 
-The filter's pattern also becomes the search, as in ov: its matches are
+The filter's pattern also becomes the search, as in ov (except for an inverse
+filter, below): its matches are
 highlighted, and `n` and `N` step through them. With `--incremental-search`,
 matches on screen are highlighted as you type the pattern, and Esc brings back
 the earlier search.
 
+`&!pattern` (or `:filter !PATTERN`) is the inverse: it shows only the lines that
+do *not* match, with searches, `G` and `:N` working the same way. Because the
+pattern matches none of the lines shown, it does not become the search (and is
+not highlighted while typed); the earlier search stays. To filter for a literal
+`!` at the very start of the pattern, escape it: `&\!foo` (a `\!` anywhere else
+is not special). A lone `!` is an error. An unfinished last line that is shown
+because it does not match stays shown as it grows, even if the finished line
+would match.
+
 Searches, `G` and `:N` work within the matching lines. `&` and Enter, or
 `:nofilter`, shows every line again with the same line in view, keeping the
-filter's pattern as the search.
+filter's pattern as the search (an inverse filter leaves the search alone).
 
 > [!NOTE]
 > Filtering is not available with `--retention=rolling`.
@@ -315,7 +325,7 @@ filter's pattern as the search.
 | --- | --- |
 | `:N` | Go to line N |
 | `:top`, `:bottom` | Go to the first or last line |
-| `:filter PATTERN`, `:nofilter` | Show only matching lines, or every line again |
+| `:filter PATTERN`, `:filter !PATTERN`, `:nofilter` | Show only matching lines, only lines that do not match, or every line again |
 | `:marks`, `:delmarks a b`, `:delmarks!` | List marks, or delete some or all |
 | `:set OPTION`, `:set noOPTION` | Change an option, with vim's names: `ignorecase`, `smartcase`, `incsearch`, `hlsearch`, `magic`, `wrap`, `number`, `hex-colors` |
 | `:set jump-target=N` | Change where jumps land: `0` bottom, `0.5` middle, `1` top |
