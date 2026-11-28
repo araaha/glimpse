@@ -94,7 +94,9 @@ func (s *session) apply(commands []keybind.Command) (quit bool) {
 	for _, command := range commands {
 		switch command.Action {
 		case keybind.Quit:
-			return true
+			if s.quit() {
+				return true
+			}
 		case keybind.SearchForward, keybind.SearchBackward, keybind.CommandInput, keybind.FilterInput:
 			// The prompt takes the rest of the key sequence.
 			return s.openPrompt(command)
@@ -360,12 +362,17 @@ func (s *session) execute(input string) (quit bool) {
 		return false
 	}
 	if result.quit {
-		return true
+		return s.quit()
 	}
 	s.search.message = result.message
 	switch {
 	case result.filter:
 		return s.applyFilter(result.query)
+	case result.write != nil:
+		if err := s.startWrite(*result.write); err != nil {
+			s.search.message = err.Error()
+			return false
+		}
 	case result.listMarks:
 		s.help, s.helpView = s.markLines(), viewState{}
 	case result.deleteMarks != "":

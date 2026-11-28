@@ -25,6 +25,7 @@ type prompt struct {
 	draft        string
 	batching     bool
 	completion   *completion // set while : completion cycles
+	dirs         dirCache    // the directory last listed for the ghost
 }
 
 func newPrompt(backward bool, entries []string) *prompt {

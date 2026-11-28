@@ -141,7 +141,7 @@ func (s *session) setFilter(query string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.stopFilter(); err != nil {
+	if err := s.stopFilter("the filter changed"); err != nil {
 		return errors.Join(err, text.Close())
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
@@ -172,7 +172,7 @@ func (s *session) clearFilter() error {
 		return nil
 	}
 	origin, following := s.targetOffset(), s.view.follow
-	if err := s.stopFilter(); err != nil {
+	if err := s.stopFilter("the filter changed"); err != nil {
 		return err
 	}
 	s.showNewText()
@@ -185,9 +185,13 @@ func (s *session) clearFilter() error {
 }
 
 // stopFilter ends the filter's worker and restores the unfiltered index.
-func (s *session) stopFilter() error {
+func (s *session) stopFilter(reason string) error {
 	if !s.filtered() {
 		return nil
+	}
+	if job := s.write; job != nil && job.waiting.Load() {
+		// The filter it waits for will not finish.
+		job.cancelFor(reason)
 	}
 	s.filter.cancel()
 	s.filter.workers.Wait()

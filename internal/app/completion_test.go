@@ -30,7 +30,7 @@ func TestCommandCompletions(t *testing.T) {
 		{"zz", 2, 0, nil},
 		{"set wrapXYZ", 6, 4, []string{"wrap"}},
 	} {
-		start, got := commandCompletions([]rune(tt.text), tt.cursor)
+		start, got := commandCompletions([]rune(tt.text), tt.cursor, nil)
 		if len(got) == 0 {
 			got = nil
 		}
@@ -65,7 +65,7 @@ func TestCompletionOptionsAreAccepted(t *testing.T) {
 		}
 	}
 	for _, name := range commandNames {
-		if name == "set" || name == "filter" || name == "delmarks" { // These take an argument.
+		if name == "set" || name == "filter" || name == "delmarks" || name == "w" || name == "write" { // These take an argument.
 			continue
 		}
 		if _, err := application.command(name); err != nil {

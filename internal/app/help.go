@@ -57,6 +57,7 @@ func helpLines(view, prompt *keybind.Matcher, runs map[keybind.Action]RunCommand
 		{":nofilter", "show every line again"},
 		{":marks", "list the marks"},
 		{":delmarks a b  :delmarks!", "delete marks, or all of them"},
+		{":w FILE  :w! FILE", "save the input (filtered lines only while filtering) to FILE; ! overwrites"},
 		{":q  :quit", "quit"},
 		{":set OPTION", "enable ignorecase (ic), smartcase (scs),"},
 		{":set noOPTION", "  incsearch (is), hlsearch (hls), magic,"},

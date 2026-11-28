@@ -51,6 +51,7 @@ type Source struct {
 	decided     int64 // the matching lines before this real offset are known
 	decidedLine int64 // the real line number at decided
 	final       bool  // the whole document is decided
+	passed      int64 // the document length when the last pass finished
 	err         error
 
 	complete atomic.Bool // the document will not grow, except by being watched
@@ -148,6 +149,7 @@ func (s *Source) update(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	s.final = complete && s.decided == end
+	s.passed = max(s.passed, end)
 	s.mu.Unlock()
 	return nil
 }
@@ -263,6 +265,41 @@ func (s *Source) Final() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.final
+}
+
+// Decided is the document offset before which the matching lines are known.
+func (s *Source) Decided() int64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.decided
+}
+
+// CaughtUp reports that a pass over a document of at least end bytes has
+// finished. Whatever is still undecided then, such as an unfinished last line
+// of input that is still open, stays undecided until the document grows.
+func (s *Source) CaughtUp(end int64) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.passed >= end
+}
+
+// Snapshot reports how many segments there are now and the length of the last,
+// the only one that grows. Segments are never removed or reordered.
+func (s *Source) Snapshot() (n int, lastLength int64) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if n = len(s.segments); n > 0 {
+		lastLength = s.segments[n-1].length
+	}
+	return n, lastLength
+}
+
+// Segment is the document offset and byte length of segment i, a run of
+// matching lines of the document, as of now.
+func (s *Source) Segment(i int) (real, length int64) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.segments[i].real, s.segments[i].length
 }
 
 // Count is the number of matching lines found so far.

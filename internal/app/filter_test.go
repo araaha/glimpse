@@ -391,13 +391,14 @@ func TestRunInverseFilterSurvivesReload(t *testing.T) {
 	viewer.typeText("!keep")
 	viewer.press("<Enter>")
 	waitFrame(t, viewer.frames, linesAre("drop"))
-	writeLog(t, path, "keep 3\nother\nkeep 4\nmore\n", os.O_TRUNC)
+	rewriteLog(t, path, "keep 3\nother\nkeep 4\nmore\n")
 	frame := waitFrame(t, viewer.frames, linesAre("other", "more"))
 	if frame.StatusState.Mode != ui.ModeFilter || frame.StatusState.TopLine != 2 {
 		t.Fatalf("status = %+v", frame.StatusState)
 	}
-	// Rewritten so that every line matches: the empty message appears.
-	writeLog(t, path, "keep 5\nkeep 6\n", os.O_TRUNC)
+	// Rewritten so that every line matches: the empty message appears. The file
+	// is never empty in between, which would show "No lines" and nothing after.
+	rewriteLog(t, path, "keep 5\nkeep 6\n")
 	waitFrame(t, viewer.frames, func(frame ui.Frame) bool {
 		return len(frame.Lines) == 0 && strings.Contains(frame.Search, "Every line matches: &!keep")
 	})

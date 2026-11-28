@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,10 @@ type session struct {
 	previousWatchStatus string
 	previousMode        string
 	body                bodyCache
+
+	write       *writeJob // the running :w, if any
+	writeStatus string    // its progress, shown when no message is
+	inputInfo   os.FileInfo
 }
 
 // bodyCache keeps the last painted rows, reused while G or a reflow waits
@@ -120,8 +125,9 @@ func (s *session) close() error {
 	s.lineTotals.close()
 	s.counts.close()
 	s.search.close()
+	s.stopWrite()
 	s.indexWork.Stop()
-	return errors.Join(s.stopFilter(), s.text.Close())
+	return errors.Join(s.stopFilter("the viewer is closing"), s.text.Close())
 }
 
 func (s *session) newText(source ui.TextSource) (*ui.Text, error) {
@@ -189,7 +195,7 @@ func (s *session) reload() error {
 		return nil
 	}
 	keep, query := s.targetLine(), s.filter.query
-	if err := s.stopFilter(); err != nil {
+	if err := s.stopFilter("the input was reloaded"); err != nil {
 		return err
 	}
 	replacement, err := s.newText(s.Document)
@@ -382,6 +388,9 @@ func (s *session) tick(now time.Time) (quit bool, err error) {
 			return true, nil
 		}
 	}
+	if s.pollWrite(now) {
+		s.dirty = true
+	}
 	s.updateFilter()
 	length := s.viewSource().Len()
 	generation, _ := s.Document.Generation()
@@ -401,7 +410,7 @@ func (s *session) draw(length int64) error {
 	}
 	paused, discarded := s.Document.Paused(), s.Document.Start()
 	watchStatus := s.Document.WatchStatus()
-	s.UI.SetSearchVisible(s.search.prompt != nil || s.search.message != "" || paused || discarded > 0 || watchStatus != "")
+	s.UI.SetSearchVisible(s.search.prompt != nil || s.search.message != "" || s.writeStatus != "" || paused || discarded > 0 || watchStatus != "")
 	s.layout = s.UI.Layout(s.screen.Size())
 	if err := s.updateText(); err != nil {
 		return err
@@ -526,6 +535,9 @@ func (s *session) searchWaiting(now time.Time) bool {
 // the watcher or storage has something to report.
 func (s *session) footer(paused bool, discarded int64, watchStatus string) string {
 	message := s.search.message
+	if message == "" {
+		message = s.writeStatus
+	}
 	if watchStatus != "" {
 		message = watchStatus
 	}

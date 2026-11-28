@@ -62,6 +62,10 @@ func (a *App) run(ctx context.Context, input io.ReadCloser, name string, screen 
 	if a.Renderer == nil {
 		a.Renderer = ui.NewTerminal(screen)
 	}
+	var inputInfo os.FileInfo
+	if file, ok := input.(*os.File); ok {
+		inputInfo, _ = file.Stat() // what :w must not replace
+	}
 	finished := make(chan struct{})
 	result := make(chan error, 1)
 	watchCtx, stopWatch := context.WithCancel(ctx)
@@ -81,6 +85,7 @@ func (a *App) run(ctx context.Context, input io.ReadCloser, name string, screen 
 	if err != nil {
 		return err
 	}
+	s.inputInfo = inputInfo
 	defer func() { runErr = errors.Join(runErr, s.close()) }()
 	if a.NoClear {
 		// Runs before s.close and Fini, while the last frame is still shown.

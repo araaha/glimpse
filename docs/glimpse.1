@@ -462,6 +462,37 @@ List the marks with their line numbers and text.
 .BI ":delmarks " "x y" "\fR, \fP:delmarks!"
 Delete the named marks, or all of them.
 .TP
+.BI ":w " FILE "\fR, \fP:w! " FILE "\fR, \fP:write " FILE "\fR, \fP:write! " FILE
+Save the input to
+.I FILE
+unchanged, or only the shown lines while a filter is set.
+A leading
+.B ~
+is expanded.
+An existing file is refused unless the command is
+.BR :w! ,
+which replaces it atomically: the input is written to a temporary file
+beside it, which is renamed over it when finished, so a failed or cancelled
+write leaves the old file.
+The old file's mode is kept, and a symbolic link is replaced where it points.
+Owner, group, ACLs and extended attributes are not kept, and
+.B :w!
+needs write permission on the target's directory.
+A hard link to the old file is not kept.
+Every write goes to a hidden temporary file beside the target first, which is
+put in place when finished; only if the process is killed during a write can a
+hidden
+.RI . NAME .glimpse-*
+file stay behind.
+The input file itself is never replaced, and only regular files are written.
+The copy runs in the background, covers the input received when the command
+is run, and reports the lines and bytes written.
+While a filter is set, the write waits for the filter to check that input;
+an unfinished last line of a still-open stream is left out of a filtered write.
+With rolling retention only the retained input is saved, and input dropped
+while writing is reported.
+Quitting during a write asks to quit again, which cancels the write.
+.TP
 .BR :q ", " :quit
 Quit.
 .TP
@@ -491,9 +522,11 @@ Raise the stream storage quota and resume reading.
 In the
 .B :
 prompt,
-the first completion of the command or
+the first completion of the command,
 .B set
-option being typed is shown dimmed after the cursor.
+option, or file name after
+.B :w
+being typed is shown dimmed after the cursor.
 .B Tab
 inserts it, and further presses cycle through the other completions
 and back to the typed text;

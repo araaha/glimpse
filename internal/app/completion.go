@@ -9,7 +9,7 @@ import (
 // Options use vim's names. Those taking a value end in "="; the others also
 // have a no form, offered once the word being completed starts like it.
 var (
-	commandNames = []string{"bottom", "delmarks", "filter", "marks", "nofilter", "q", "quit", "set", "top"}
+	commandNames = []string{"bottom", "delmarks", "filter", "marks", "nofilter", "q", "quit", "set", "top", "w", "write"}
 	setOptions   = []string{"hex-colors", "hlsearch", "ignorecase", "incsearch", "jump-target=", "magic", "number", "smartcase", "spool-quota=", "wrap"}
 )
 
@@ -25,7 +25,8 @@ type completion struct {
 
 // commandCompletions returns where the word before cursor starts and the
 // command words it can complete to: a command name first, then a set option.
-func commandCompletions(text []rune, cursor int) (int, []string) {
+// dirs, if not nil, caches the directory listing of a file name.
+func commandCompletions(text []rune, cursor int, dirs *dirCache) (int, []string) {
 	start := cursor
 	for start > 0 && text[start-1] != ' ' {
 		start--
@@ -46,6 +47,9 @@ func commandCompletions(text []rune, cursor int) (int, []string) {
 			slices.Sort(words)
 		}
 	}
+	if len(before) == 1 && (before[0] == "w" || before[0] == "write" || before[0] == "w!" || before[0] == "write!") {
+		words = pathCompletions(word, dirs)
+	}
 	var candidates []string
 	for _, candidate := range words {
 		if strings.HasPrefix(candidate, word) {
@@ -62,7 +66,7 @@ func (p *prompt) ghost() string {
 	if !p.command || p.completion != nil || p.cursor != len(p.text) {
 		return ""
 	}
-	start, candidates := commandCompletions(p.text, p.cursor)
+	start, candidates := commandCompletions(p.text, p.cursor, &p.dirs)
 	if word := string(p.text[start:]); word != "" && len(candidates) > 0 {
 		return strings.TrimPrefix(candidates[0], word)
 	}
@@ -72,7 +76,7 @@ func (p *prompt) ghost() string {
 // complete steps through command completions, forward or backward.
 func (p *prompt) complete(forward bool) {
 	if p.completion == nil {
-		start, candidates := commandCompletions(p.text, p.cursor)
+		start, candidates := commandCompletions(p.text, p.cursor, &p.dirs)
 		if len(candidates) == 0 {
 			return
 		}

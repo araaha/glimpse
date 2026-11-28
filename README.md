@@ -330,9 +330,10 @@ filter's pattern as the search (an inverse filter leaves the search alone).
 | `:set OPTION`, `:set noOPTION` | Change an option, with vim's names: `ignorecase`, `smartcase`, `incsearch`, `hlsearch`, `magic`, `wrap`, `number`, `hex-colors` |
 | `:set jump-target=N` | Change where jumps land: `0` bottom, `0.5` middle, `1` top |
 | `:set spool-quota=BYTES` | Raise the stream storage quota and resume reading |
+| `:w FILE`, `:w! FILE` | Save the input (only the filtered lines while a filter is set) to FILE, byte for byte; `~` expands, an existing file needs `!`, which replaces it atomically, keeping its mode. Runs in the background and reports lines and bytes written; a filtered write waits for the filter to check the input (an unfinished last line of a still-open stream is left out of a filtered write). Quitting meanwhile asks you to quit again, which cancels the write. Every write goes to a hidden `.NAME.glimpse-*` file beside FILE first, which only a killed process leaves behind; `:w!` needs write permission on that directory and keeps neither owner, group, ACLs nor xattrs |
 | `:q`, `:quit` | Quit |
 
-<kbd>Tab</kbd> completes commands and option names.
+<kbd>Tab</kbd> completes commands, option names, and the file name after `:w`.
 
 Short input and exit
 --------------------

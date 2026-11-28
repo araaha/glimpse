@@ -18,6 +18,8 @@ type commandResult struct {
 
 	listMarks   bool
 	deleteMarks string // mark names, or "!" for all of them
+
+	write *writeRequest // save the view to a file
 }
 
 // optionName resolves a boolean :set option or its vim short name, returning
@@ -43,6 +45,9 @@ func (a *App) command(input string) (commandResult, error) {
 	fields := strings.Fields(input)
 	if len(fields) == 0 {
 		return commandResult{}, nil
+	}
+	if request, ok, err := parseWrite(input); ok {
+		return commandResult{write: request}, err
 	}
 	if name, pattern, _ := strings.Cut(strings.TrimLeft(input, " \t"), " "); name == "filter" {
 		if pattern = strings.TrimSpace(pattern); pattern == "" || pattern == "!" {

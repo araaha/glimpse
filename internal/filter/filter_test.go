@@ -263,3 +263,24 @@ func TestInverseSourceEmptyAndAll(t *testing.T) {
 		t.Fatalf("contents %q, count %d", got, none.Count())
 	}
 }
+
+func TestSourceSnapshotAndDecided(t *testing.T) {
+	document := &growing{}
+	document.append("a1\nb\na2\na3\nc\na4")
+	s := New(document, search.Query{Text: "a"}, options, 1<<20)
+	if n, _ := s.Snapshot(); n != 0 || s.Decided() != 0 {
+		t.Fatalf("before the scan: %d segments, decided %d", n, s.Decided())
+	}
+	scan(t, s, false)
+	// The unfinished last line is not decided yet.
+	if n, last := s.Snapshot(); n != 2 || last != int64(len("a2\na3\n")) || s.Decided() != int64(len("a1\nb\na2\na3\nc\n")) {
+		t.Fatalf("segments %d, last %d, decided %d", n, last, s.Decided())
+	}
+	if real, length := s.Segment(0); real != 0 || length != 3 {
+		t.Fatalf("segment 0 = %d, %d", real, length)
+	}
+	scan(t, s, true)
+	if n, last := s.Snapshot(); n != 3 || last != int64(len("a4")) || s.Decided() != document.Len() {
+		t.Fatalf("after: %d segments, last %d, decided %d", n, last, s.Decided())
+	}
+}
