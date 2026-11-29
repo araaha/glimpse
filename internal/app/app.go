@@ -33,6 +33,7 @@ type Options struct {
 	QuitIfOneScreen   bool // read by the command, which prints input that fits on a screen instead of running the pager
 	LineNumbers       bool
 	HexColors         bool
+	CurrentLine       bool
 	Storage           pager.StorageOptions
 	MetadataBudget    int64
 	MetadataQuota     int64
@@ -40,6 +41,7 @@ type Options struct {
 	Statusline        ui.StatuslineConfig
 	SearchHighlight   ui.Colors
 	LineNumberStyle   ui.Colors
+	CurrentLineStyle  ui.Colors
 	UnprintableChar   string
 	UnprintableStyle  ui.Colors
 	JumpTarget        JumpTarget
@@ -62,6 +64,7 @@ type App struct {
 	Wrap                          bool
 	LineNumbers                   bool
 	HexColors                     bool // drawn only when truecolor is true
+	CurrentLine                   bool // highlight the line at the jump-target row
 	truecolor                     bool
 	metadataBudget, metadataQuota int64
 	wideAmbiguous                 bool
@@ -71,6 +74,7 @@ type App struct {
 	Statusline                    *ui.Statusline
 	SearchHighlight               tcell.Style
 	LineNumberStyle               tcell.Style
+	CurrentLineStyle              tcell.Style
 	UnprintableStyle              tcell.Style
 	unprintableChar               string
 	tempDir                       string // spool-dir, also used for spilled indexes
@@ -98,6 +102,12 @@ func New(options Options) (*App, error) {
 	numbers, err = options.LineNumberStyle.Style(numbers)
 	if err != nil {
 		return nil, fmt.Errorf("line numbers: %w", err)
+	}
+	// The current line is a background tint over the text's own colors.
+	currentLine, _ := (ui.Colors{BG: "bright-black"}).Style(tcell.StyleDefault)
+	currentLine, err = options.CurrentLineStyle.Style(currentLine)
+	if err != nil {
+		return nil, fmt.Errorf("current line: %w", err)
 	}
 	unprintable, err := options.UnprintableStyle.Style(tcell.StyleDefault)
 	if err != nil {
@@ -175,6 +185,7 @@ func New(options Options) (*App, error) {
 		Wrap:              !options.NoWrap,
 		LineNumbers:       options.LineNumbers,
 		HexColors:         options.HexColors,
+		CurrentLine:       options.CurrentLine,
 		metadataBudget:    options.MetadataBudget,
 		metadataQuota:     options.MetadataQuota,
 		tempDir:           options.Storage.SpoolDir,
@@ -190,6 +201,7 @@ func New(options Options) (*App, error) {
 		runs:              runs,
 		NoClear:           options.NoClear,
 		LineNumberStyle:   numbers,
+		CurrentLineStyle:  currentLine,
 		UnprintableStyle:  unprintable,
 		unprintableChar:   options.UnprintableChar,
 		FilenameStyle:     options.Statusline.FilenameStyle,

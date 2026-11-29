@@ -107,6 +107,8 @@ func (s *session) apply(commands []keybind.Command) (quit bool) {
 		case keybind.ToggleHighlight:
 			// Unlike the toggles in move, this keeps the search and its match.
 			s.HighlightSearch = !s.HighlightSearch
+		case keybind.ToggleCurrentLine:
+			s.CurrentLine = !s.CurrentLine
 		case keybind.SetMark:
 			s.setMark(command.Text)
 		case keybind.JumpToMark:

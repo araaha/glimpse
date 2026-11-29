@@ -36,6 +36,7 @@ func readAppearance(cfg fileConfig, options *app.Options) error {
 	}
 	options.SearchHighlight = cfg.Search.HighlightStyle
 	options.LineNumberStyle = cfg.Display.LineNumberStyle
+	options.CurrentLineStyle = cfg.Display.CurrentLineStyle
 	options.UnprintableChar = cfg.Display.Unprintable.Char
 	options.UnprintableStyle = ui.Colors{FG: cfg.Display.Unprintable.FG, BG: cfg.Display.Unprintable.BG}
 	return nil

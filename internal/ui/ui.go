@@ -40,6 +40,10 @@ type Frame struct {
 	GutterStyle tcell.Style
 	// UnprintableStyle colors unprintable glyphs; unset colors keep the text's.
 	UnprintableStyle tcell.Style
+	// CurrentLine marks body rows drawn with CurrentLineStyle: its background
+	// replaces the row's, and its foreground, if set, the text's.
+	CurrentLine      []bool
+	CurrentLineStyle tcell.Style
 	// HexColors paint #RRGGBB codes with their own color, beneath Highlights.
 	HexColors []HexColor
 	// Ghost is dimmed ASCII drawn after the prompt text: a completion of the :

@@ -371,6 +371,11 @@ func TestEnvironmentAndTOMLValueTypes(t *testing.T) {
 			check: func(o app.Options) bool { return o.JumpTarget.String() == "0" }},
 		{name: "numeric TOML jump target", config: "jump-target = 0.75\n",
 			check: func(o app.Options) bool { return o.JumpTarget.String() == ".75" }},
+		{name: "current line off by default", check: func(o app.Options) bool { return !o.CurrentLine }},
+		{name: "current line TOML", config: "[display]\ncurrent-line = true\n", check: func(o app.Options) bool { return o.CurrentLine }},
+		{name: "current line environment", env: map[string]string{"GLIMPSE_DISPLAY_CURRENT_LINE": "true"}, check: func(o app.Options) bool { return o.CurrentLine }},
+		{name: "current line environment overrides TOML", config: "[display]\ncurrent-line = true\n", env: map[string]string{"GLIMPSE_DISPLAY_CURRENT_LINE": "false"}, check: func(o app.Options) bool { return !o.CurrentLine }},
+		{name: "invalid current line", config: "[display]\ncurrent-line = 'some'\n", wantErr: "'display.current-line' must be true or false"},
 		{name: "quoted TOML boolean", config: "[display]\nwrap = 'false'\n", check: func(o app.Options) bool { return o.NoWrap }},
 		{name: "unknown plain keys are ignored at startup", config: "colour = 1\n[search]\nsmartcase = true\n[storage]\nquota = 1\n",
 			check: func(o app.Options) bool { return !o.SmartCase }},
@@ -428,5 +433,42 @@ func TestConfigDir(t *testing.T) {
 		if got != tt.want || err != nil {
 			t.Fatalf("configDir() = (%q, %v), want %q", got, err, tt.want)
 		}
+	}
+}
+
+func TestCurrentLineFlag(t *testing.T) {
+	for _, tt := range []struct {
+		name, config, env string
+		args              []string
+		want              bool
+	}{
+		{name: "default"},
+		{name: "flag", args: []string{"--current-line"}, want: true},
+		{name: "flag false overrides TOML", config: "[display]\ncurrent-line = true\n", args: []string{"--current-line=false"}},
+		{name: "flag overrides environment", env: "false", args: []string{"--current-line"}, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", dir)
+			t.Setenv("GLIMPSE_DISPLAY_CURRENT_LINE", tt.env)
+			path := filepath.Join(dir, "test.toml")
+			if err := os.WriteFile(path, []byte(tt.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			called := false
+			root := newRoot(func(_ context.Context, application *app.App, input io.ReadCloser, _ string) error {
+				defer input.Close()
+				called = true
+				if application.CurrentLine != tt.want {
+					t.Fatalf("CurrentLine = %v, want %v", application.CurrentLine, tt.want)
+				}
+				return nil
+			}, nil)
+			root.SetIn(strings.NewReader(""))
+			root.SetArgs(append([]string{"--config", path}, tt.args...))
+			if err := root.Execute(); err != nil || !called {
+				t.Fatalf("called %v, error %v", called, err)
+			}
+		})
 	}
 }

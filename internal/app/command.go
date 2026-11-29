@@ -34,7 +34,7 @@ type runRequest struct {
 // optionName resolves a boolean :set option or its vim short name, returning
 // "" for anything else.
 func optionName(name string) string {
-	if full, ok := map[string]string{"nu": "number", "hls": "hlsearch", "is": "incsearch", "ic": "ignorecase", "scs": "smartcase"}[name]; ok {
+	if full, ok := map[string]string{"nu": "number", "hls": "hlsearch", "is": "incsearch", "ic": "ignorecase", "scs": "smartcase", "cul": "cursorline"}[name]; ok {
 		return full
 	}
 	for _, option := range setOptions {
@@ -160,6 +160,8 @@ func (a *App) command(input string) (commandResult, error) {
 			a.Wrap = enabled
 		case "number":
 			a.LineNumbers = enabled
+		case "cursorline":
+			a.CurrentLine = enabled
 		case "hex-colors":
 			a.HexColors = enabled
 			if enabled && !a.truecolor {
