@@ -17,8 +17,10 @@ import (
 )
 
 // reset starts every segment, so a style left open by a hidden line does not
-// color the next line shown. It is decoded as a hidden control.
-const reset = "\x1b[m"
+// color the next line shown. The OSC 8 close matters when a shown line leaves a
+// link open before a gap: without it the next segment would be linked. It is
+// decoded as hidden controls: SGR 0, then OSC 8 closing the link.
+const reset = "\x1b[m\x1b]8;;\x1b\\"
 
 // segment is a run of consecutive matching lines: real bytes of the document
 // shown at virtual offsets after a reset.

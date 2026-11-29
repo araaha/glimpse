@@ -24,6 +24,11 @@ Highlights
   quick to scroll and search
 - **Vim-like** `/` regular expression search, `:` commands with `:set` and autocomplete, `gg`,
   `G`, counts, and keys like `zq` you can rebind in a TOML file
+- **Clickable links** OSC 8 hyperlinks, such as `ls --hyperlink` and `rg --hyperlink-format`
+  output, stay clickable in terminals that support them, also across wrapped
+  rows and horizontal scrolling (only the most recent million distinct links
+  are kept). Other terminal control sequences are never
+  passed through
 - **Scriptable** Bind keys to shell commands that receive the current file
   and line
 - **Batteries-included** Comes with built-in completions for Bash, Zsh, Fish and Nushell

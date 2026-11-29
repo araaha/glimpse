@@ -164,8 +164,14 @@ func terminalStyle(style content.Style, underline ...content.Color) tcell.Style 
 		}
 	}
 	if len(underline) > 0 {
-		if underline[0] != 0 {
+		if underline[0].WithLink(0) != 0 {
 			result = result.Underline(terminalColor(underline[0]))
+		}
+		if link, ok := content.LookupLink(underline[0].Link()); ok {
+			result = result.Url(link.URI)
+			if link.ID != "" {
+				result = result.UrlId(link.ID)
+			}
 		}
 	}
 	return result

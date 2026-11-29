@@ -185,7 +185,7 @@ func (s *session) markText(m mark) string {
 	if m.offset < s.Document.Start() {
 		return "(discarded)"
 	}
-	reader := content.NewPlainReader(s.Document, m.offset, min(s.Document.Len(), m.offset+4096))
+	reader := content.NewPlainReader(s.Document, m.offset, min(s.Document.Len(), m.offset+content.MaxEscapeBytes+2+int64(s.layout.Body.Width)*4))
 	var text strings.Builder
 	for width := 0; width < s.layout.Body.Width; width++ {
 		token, err := reader.Next()

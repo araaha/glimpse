@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/araaha/glimpse/internal/content"
 )
 
 func TestFindNoWrapLongLineReadsEachByteOnce(t *testing.T) {
@@ -81,6 +83,28 @@ func TestPrevLineStartSkipsHiddenNewline(t *testing.T) {
 	}
 }
 
+// A newline inside a long string escape stays hidden up to MaxEscapeBytes
+// away; one past the cap is visible, because the escape ends at the cap.
+func TestPrevLineStartLongStrings(t *testing.T) {
+	for _, intro := range []string{"\x1b]8;;", "\x1bP", "\x1b_"} {
+		for _, tt := range []struct {
+			gap  int
+			want int
+		}{{10000, 4}, {content.MaxEscapeBytes - len(intro) + 1, 4}, {content.MaxEscapeBytes - len(intro) + 2, -1}, {content.MaxEscapeBytes + 8, -1}} {
+			data := "one\ntwo" + intro + strings.Repeat("x", tt.gap) + "\nthree"
+			source := benchmarkSource{strings.NewReader(data)}
+			got, err := PrevLineStart(context.Background(), source, 0, int64(len(data)))
+			want := int64(tt.want)
+			if tt.want < 0 {
+				want = int64(len(data)) - int64(len("three"))
+			}
+			if err != nil || got != want {
+				t.Errorf("%q gap %d: got %d, %v, want %d", intro, tt.gap, got, err, want)
+			}
+		}
+	}
+}
+
 // A token ending exactly at a boundary swallows the newline before it.
 func TestSearchTokenEndingAtBoundarySwallowsNewline(t *testing.T) {
 	input := strings.Repeat("filler line\n", 5) + "junk\x1b\nSECTION\n" + strings.Repeat("filler line\n", 5)
@@ -107,5 +131,13 @@ func TestSearchTokenEndingAtBoundarySwallowsNewline(t *testing.T) {
 		if err != nil || chunks.Total() != 0 {
 			t.Fatalf("size %d UpdateChunks total %d, %v", size, chunks.Total(), err)
 		}
+	}
+}
+
+// An ESC with an intermediate byte reads through a C1 ST and a newline.
+func TestPrevLineStartShortEscapeSwallowsNewline(t *testing.T) {
+	data := "ab\x1b( \xc2\x9c\nXY"
+	if ok, err := validStart(benchmarkSource{strings.NewReader(data)}, 0, 9); err != nil || ok {
+		t.Fatalf("validStart = %v, %v, want false", ok, err)
 	}
 }

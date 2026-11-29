@@ -781,7 +781,7 @@ func (r *recordingRenderer) Render(frame ui.Frame) error {
 
 func waitFrame(t *testing.T, frames <-chan ui.Frame, matches func(ui.Frame) bool) ui.Frame {
 	t.Helper()
-	timer := time.NewTimer(3 * time.Second)
+	timer := time.NewTimer(10 * time.Second) // generous: -race on a loaded machine is slow
 	defer timer.Stop()
 	for {
 		select {

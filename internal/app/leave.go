@@ -26,7 +26,8 @@ func snapshotScreen(screen tcell.Screen, rows int) string {
 			if text == "" {
 				text = " "
 			}
-			cells = append(cells, cell{text, style})
+			// Hyperlinks are dropped: only SGR may reach the normal screen.
+			cells = append(cells, cell{text, style.Url("").UrlId("")})
 			x += max(1, w)
 		}
 		for len(cells) > 0 && cells[len(cells)-1].text == " " && !visibleOnSpace(cells[len(cells)-1].style) {

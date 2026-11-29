@@ -16,6 +16,16 @@ shows a file, or its standard input, one screen at a time.
 It stays responsive on very large files and on indefinitely long lines,
 renders ANSI colors and man-page overstrikes safely, and never passes
 terminal control sequences from the input through to the terminal.
+The exception is OSC 8 hyperlinks (as written by
+.BR "ls \-\-hyperlink" ),
+which are redisplayed as links, with a safe URI, so that terminals
+supporting them keep them clickable.
+Only the most recent million distinct links are remembered.
+They are dropped from the screen printed by
+.BR \-\-no\-clear ,
+and input containing them is paged rather than printed by
+.BR \-F .
+A string escape over 16 KiB is hidden only up to that size.
 .PP
 .BI + N
 opens at line
@@ -464,7 +474,7 @@ followed by Enter, or
 shows every line again, keeping the line at the jump target in view
 and the filter's pattern as the search (an inverse filter leaves the search alone).
 A new filter replaces the previous one.
-Styles do not carry over from a hidden line to the next one shown.
+Styles and hyperlinks do not carry over from a hidden line to the next one shown.
 Filtering is not available with
 .BR "\-\-retention rolling" .
 .SH COMMANDS
