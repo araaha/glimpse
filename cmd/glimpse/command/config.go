@@ -72,6 +72,7 @@ type fileConfig struct {
 	} `mapstructure:"statusline"`
 	Keybinds map[string][]string `mapstructure:"keybinds"`
 	Run      []struct {
+		Name       string   `mapstructure:"name"`
 		Keys       []string `mapstructure:"keys"`
 		Command    string   `mapstructure:"command"`
 		Background bool     `mapstructure:"background"`

@@ -272,7 +272,7 @@ func readOptions(config *viper.Viper, cmd *cobra.Command) (app.Options, error) {
 	options.IgnoreCase = mode == "ignore-case"
 	options.CaseSensitive = mode == "case-sensitive"
 	for _, run := range cfg.Run {
-		options.Run = append(options.Run, app.RunCommand{Keys: run.Keys, Command: run.Command, Background: run.Background})
+		options.Run = append(options.Run, app.RunCommand{Name: run.Name, Keys: run.Keys, Command: run.Command, Background: run.Background})
 	}
 	return options, nil
 }

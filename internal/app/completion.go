@@ -26,7 +26,8 @@ type completion struct {
 // commandCompletions returns where the word before cursor starts and the
 // command words it can complete to: a command name first, then a set option.
 // dirs, if not nil, caches the directory listing of a file name.
-func commandCompletions(text []rune, cursor int, dirs *dirCache) (int, []string) {
+// names are the run command names offered with the built-in commands.
+func commandCompletions(text []rune, cursor int, dirs *dirCache, names ...string) (int, []string) {
 	start := cursor
 	for start > 0 && text[start-1] != ' ' {
 		start--
@@ -36,6 +37,10 @@ func commandCompletions(text []rune, cursor int, dirs *dirCache) (int, []string)
 	switch {
 	case len(before) == 0:
 		words = commandNames
+		if len(names) > 0 {
+			words = append(slices.Clip(words), names...)
+			slices.Sort(words)
+		}
 	case len(before) == 1 && before[0] == "set":
 		words = setOptions
 		if word != "" && (strings.HasPrefix(word, "no") || strings.HasPrefix("no", word)) {
@@ -66,7 +71,7 @@ func (p *prompt) ghost() string {
 	if !p.command || p.completion != nil || p.cursor != len(p.text) {
 		return ""
 	}
-	start, candidates := commandCompletions(p.text, p.cursor, &p.dirs)
+	start, candidates := commandCompletions(p.text, p.cursor, &p.dirs, p.runNames...)
 	if word := string(p.text[start:]); word != "" && len(candidates) > 0 {
 		return strings.TrimPrefix(candidates[0], word)
 	}
@@ -76,7 +81,7 @@ func (p *prompt) ghost() string {
 // complete steps through command completions, forward or backward.
 func (p *prompt) complete(forward bool) {
 	if p.completion == nil {
-		start, candidates := commandCompletions(p.text, p.cursor, &p.dirs)
+		start, candidates := commandCompletions(p.text, p.cursor, &p.dirs, p.runNames...)
 		if len(candidates) == 0 {
 			return
 		}

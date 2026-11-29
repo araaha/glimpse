@@ -739,6 +739,35 @@ as vim saves, is reopened even without
 Each table becomes the action
 .BR run\- \fIN\fP
 in config order; its keys may not be bound to anything else.
+An optional
+.B name
+also runs the command from
+.BI : "NAME args" \fR.
+Each table needs
+.B keys
+or
+.BR name .
+The text after the name, without leading spaces, is in
+.BR $args ;
+it is also split into words like a POSIX shell does, with single quotes,
+double quotes and backslashes, and passed as
+.BR $1 ,
+.BR $2 ,
+and so on.
+An unterminated quote is an error and nothing runs.
+Key-bound runs have an empty
+.BR $args .
+.B $0
+is
+.B glimpse
+for every run; it was
+.B sh
+before.
+A name matches
+.BR [A\-Za\-z_][A\-Za\-z0\-9_\-]* ,
+must be unique, and may not be a built-in command such as
+.BR q ", " w ", " top " or " set .
+Names are completed with Tab and listed in the help.
 For example:
 .RS
 .nf

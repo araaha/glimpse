@@ -458,9 +458,30 @@ command = 'printf %s "$line" | wl-copy'
 background = true
 ```
 
+A run may have a `name` instead of keys, or as well. `:NAME args` then runs it
+like the key binding does. The text after the name, with leading spaces
+removed, is in `$args`; it is also split into words, as a POSIX shell would
+with single quotes, double quotes and backslashes, and passed as `$1`, `$2`,
+and so on. An unterminated quote is an error and nothing runs. Key-bound runs
+have an empty `$args` and no `$1`. `$0` is `glimpse` for every run (it was
+`sh` before). Names are Tab-completed with the built-in
+commands and listed in `g?`.
+
+```toml
+# :grepnote TEXT searches notes.txt for TEXT.
+[[run]]
+name = "grepnote"
+command = 'grep -n -- "$1" notes.txt | less'
+```
+
+A name matches `^[A-Za-z_][A-Za-z0-9_-]*$`, must be unique, and may not be a
+built-in command such as `q`, `w`, `top`, `set` or `filter`. Each run needs
+keys or a name. `--check-config` and startup reject anything else.
+
 > [!WARNING]
 > The variables are never pasted into the command text, so file names with
-> spaces or quotes are safe as long as you quote `"$file"`.
+> spaces or quotes are safe as long as you quote `"$file"`. Quote `"$1"` and
+> `"$args"` the same way.
 
 If a command fails, its exit status is shown. When a foreground command saves
 the file by renaming a new file over it, as vim does, glimpse reopens the new

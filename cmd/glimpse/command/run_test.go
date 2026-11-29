@@ -24,7 +24,7 @@ func TestReadRunTables(t *testing.T) {
 		}
 		var options app.Options
 		for _, run := range cfg.Run {
-			options.Run = append(options.Run, app.RunCommand{Keys: run.Keys, Command: run.Command, Background: run.Background})
+			options.Run = append(options.Run, app.RunCommand{Name: run.Name, Keys: run.Keys, Command: run.Command, Background: run.Background})
 		}
 		return options.Run, nil
 	}
@@ -51,5 +51,27 @@ func TestReadRunTables(t *testing.T) {
 		if _, err := parse(tt.config); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%q: error %v, want %q", tt.config, err, tt.want)
 		}
+	}
+}
+
+func TestCheckConfigRunNames(t *testing.T) {
+	for config, want := range map[string]string{
+		"[[run]]\ncommand = 'x'\n":                                                 "run-1: needs keys or a name",
+		"[[run]]\nname = ''\ncommand = 'x'\n":                                      "run-1: needs keys or a name",
+		"[[run]]\nname = 'a b'\ncommand = 'x'\n":                                   `invalid name "a b"`,
+		"[[run]]\nname = '!a'\ncommand = 'x'\n":                                    `invalid name "!a"`,
+		"[[run]]\nname = 'a\tb'\ncommand = 'x'\n":                                  "invalid name",
+		"[[run]]\nname = 'a'\ncommand = 'x'\n[[run]]\nname = 'a'\ncommand = 'y'\n": `name "a" is used by both run-1 and run-2`,
+		"[[run]]\nname = 'quit'\ncommand = 'x'\n":                                  `name "quit" clashes with a built-in command`,
+		"[[run]]\nname = 'w'\ncommand = 'x'\n":                                     `name "w" clashes with a built-in command`,
+		"[[run]]\nname = '12'\ncommand = 'x'\n":                                    "invalid name",
+	} {
+		if _, err := execute(t, config, "--check-config"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error = %v, want %q", config, err, want)
+		}
+	}
+	out, err := execute(t, "[[run]]\nname = 'open'\ncommand = 'x'\n[[run]]\nname = 'n2'\nkeys = ['s']\ncommand = 'y'\n", "--check-config")
+	if err != nil || !strings.HasSuffix(out, "glimpse.toml: OK\n") {
+		t.Fatalf("valid names = %q, %v", out, err)
 	}
 }

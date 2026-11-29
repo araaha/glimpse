@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -144,7 +145,7 @@ func TestRunBindingsValidation(t *testing.T) {
 		runs []RunCommand
 		want string
 	}{
-		{[]RunCommand{{Command: "true"}}, "run-1: keys must not be empty"},
+		{[]RunCommand{{Command: "true"}}, "run-1: needs keys or a name"},
 		{[]RunCommand{{Keys: []string{"S"}, Command: " "}}, "run-1: command must not be empty"},
 		{[]RunCommand{{Keys: []string{"S"}, Command: "true"}, {Keys: []string{"<bad"}, Command: "true"}}, "run-2: invalid key"},
 		{[]RunCommand{{Keys: []string{"v"}, Command: "true"}}, "bound to both edit and run-1"},
@@ -159,4 +160,146 @@ func TestRunBindingsValidation(t *testing.T) {
 		t.Fatalf("v freed by disabling edit: %v", err)
 	}
 	a.Document.Close()
+}
+
+func TestSplitArgs(t *testing.T) {
+	for _, tt := range []struct {
+		text string
+		want []string
+	}{
+		{"", nil},
+		{"  a  b ", []string{"a", "b"}},
+		{`'a b' "c d" e\ f`, []string{"a b", "c d", "e f"}},
+		{`a"b c"'d e'f`, []string{`ab cd ef`}},
+		{`"a\"b\\c\$d\x"`, []string{`a"b\c$d\x`}},
+		{`'a\b' ""`, []string{`a\b`, ""}},
+	} {
+		if got, err := splitArgs(tt.text); err != nil || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("splitArgs(%q) = %q, %v; want %q", tt.text, got, err, tt.want)
+		}
+	}
+	for _, text := range []string{`'a`, `"a`, `a\`} {
+		if _, err := splitArgs(text); err == nil {
+			t.Errorf("splitArgs(%q) succeeded", text)
+		}
+	}
+}
+
+func TestRunNameValidation(t *testing.T) {
+	for _, tt := range []struct {
+		name, want string
+	}{
+		{"has space", "invalid name"},
+		{"!bang", "invalid name"},
+		{"1abc", "invalid name"},
+		{"a:b", "invalid name"},
+		{"quit", "clashes with a built-in command"},
+		{"delmarks", "clashes with a built-in command"},
+	} {
+		_, err := New(Options{Run: []RunCommand{{Name: tt.name, Command: "true"}}})
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.name, err, tt.want)
+		}
+	}
+	_, err := New(Options{Run: []RunCommand{{Name: "x", Command: "a"}, {Name: "x", Keys: []string{"S"}, Command: "b"}}})
+	if err == nil || !strings.Contains(err.Error(), "used by both run-1 and run-2") {
+		t.Errorf("duplicate name: %v", err)
+	}
+	a, err := New(Options{Run: []RunCommand{{Name: "ok_1-x", Command: "true"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Document.Close()
+}
+
+// Every built-in command word must be in commandNames, which names may not use.
+func TestBuiltinCommandsAreReserved(t *testing.T) {
+	a, err := New(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Document.Close()
+	for _, name := range commandNames {
+		for _, input := range []string{name, name + " x"} {
+			if _, err := a.command(input); err == nil || !strings.HasPrefix(err.Error(), "unknown command") {
+				goto next
+			}
+		}
+		t.Errorf("%q is in commandNames but not a built-in command", name)
+	next:
+	}
+}
+
+func TestNamedRunCommand(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	path, file := numberedFile(t, "my notes.txt", 5)
+	viewer := startReaderViewer(t, Options{CmdHeight: ui.CmdHeightWithSearch, Run: []RunCommand{
+		{Name: "dump", Command: `printf '%s|%s|%s|%s|%s|' "$line" "$args" "$#" "$1" "$2" > ` + out},
+		{Name: "bg", Keys: []string{"s", "b"}, Command: `sleep .1; printf '%s' "$args" > ` + out, Background: true},
+		{Name: "fail", Keys: []string{"s", "f"}, Command: "exit 3"},
+		{Name: "bgfail", Command: "exit 4", Background: true},
+	}}, file, path, 40, 4, false)
+	viewer.press(":")
+	viewer.press("d", "u", "m", "p", " ", " ", "'", "a", " ", "b", "'", " ", "\"", "c", "$", "x", "\"", " ", "d", "<Enter>")
+	waitFile(t, out, `1|'a b' "c$x" d|3|a b|c$x|`)
+
+	// Failures are labelled with the command typed, not the key label.
+	viewer.press(":", "f", "a", "i", "l", "<Enter>")
+	waitFrame(t, viewer.frames, func(frame ui.Frame) bool { return frame.Search == ":fail: exited with status 3" })
+	viewer.press("s", "f")
+	waitFrame(t, viewer.frames, func(frame ui.Frame) bool { return frame.Search == "sf: exited with status 3" })
+	viewer.press(":", "b", "g", "f", "a", "i", "l", "<Enter>")
+	waitFrame(t, viewer.frames, func(frame ui.Frame) bool { return frame.Search == ":bgfail: exited with status 4" })
+
+	// A background run does not wait, and a key-bound run has an empty $args.
+	viewer.press(":", "b", "g", " ", "x", "<Enter>")
+	waitFrame(t, viewer.frames, func(frame ui.Frame) bool { return frame.Search == "" })
+	waitFile(t, out, "x")
+	viewer.press("s", "b")
+	waitFile(t, out, "")
+
+	viewer.press(":", "d", "u", "m", "p", " ", "'", "a", "<Enter>")
+	waitFrame(t, viewer.frames, func(frame ui.Frame) bool { return frame.Search == "dump: unterminated single quote" })
+	viewer.press(":", "n", "o", "p", "e", "<Enter>")
+	waitFrame(t, viewer.frames, func(frame ui.Frame) bool { return frame.Search == `unknown command "nope"` })
+	viewer.press("q")
+	viewer.expectExit(t)
+}
+
+func TestBuiltinCommandNamesClash(t *testing.T) {
+	for _, name := range []string{"filter", "nofilter", "delmarks", "marks", "q", "quit", "top", "bottom", "set", "w", "write"} {
+		if _, err := New(Options{Run: []RunCommand{{Name: name, Command: "true"}}}); err == nil {
+			t.Errorf("run named %q was accepted", name)
+		}
+	}
+}
+
+func TestNamedRunWhitespace(t *testing.T) {
+	a, err := New(Options{Run: []RunCommand{{Name: "dump", Command: "true"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Document.Close()
+	for input, raw := range map[string]string{"dump": "", " \t dump \t ump x": "ump x", "dump \u00a0x": "\u00a0x"} {
+		result, err := a.command(input)
+		if err != nil || result.run == nil || result.run.raw != raw {
+			t.Errorf("%q: %+v, %v", input, result.run, err)
+		}
+	}
+	for _, input := range []string{"\u00a0dump x", "dump\u00a0x", "dump\u00a0"} {
+		if _, err := a.command(input); err == nil || !strings.HasPrefix(err.Error(), "unknown command") {
+			t.Errorf("%q: %v", input, err)
+		}
+	}
+}
+
+func TestRunNamesComplete(t *testing.T) {
+	if start, got := commandCompletions([]rune("du"), 2, nil, "dump", "other"); start != 0 || !reflect.DeepEqual(got, []string{"dump"}) {
+		t.Errorf("complete du: %d %q", start, got)
+	}
+	_, got := commandCompletions([]rune("t"), 1, nil, "tidy")
+	if !reflect.DeepEqual(got, []string{"tidy", "top"}) {
+		t.Errorf("complete t: %q", got)
+	}
 }

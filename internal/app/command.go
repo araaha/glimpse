@@ -21,6 +21,14 @@ type commandResult struct {
 	deleteMarks string // mark names, or "!" for all of them
 
 	write *writeRequest // save the view to a file
+	run   *runRequest   // run a [[run]] command by name
+}
+
+// runRequest is ":NAME args": raw is the text after the name, args its words.
+type runRequest struct {
+	run  RunCommand
+	raw  string
+	args []string
 }
 
 // optionName resolves a boolean :set option or its vim short name, returning
@@ -164,6 +172,22 @@ func (a *App) command(input string) (commandResult, error) {
 			option = "no" + option
 		}
 		return commandResult{message: option}, nil
+	}
+	// Built-in commands were all handled above, so they win over run names.
+	// The name ends at the first space, tab or newline, so other Unicode
+	// whitespace stays part of the word and never matches a name.
+	rest := strings.TrimLeft(input, " \t")
+	end := strings.IndexAny(rest, " \t\n")
+	if end < 0 {
+		end = len(rest)
+	}
+	if run, ok := namedRuns(a.runs)[rest[:end]]; ok {
+		raw := strings.TrimLeft(rest[end:], " \t\n")
+		args, err := splitArgs(raw)
+		if err != nil {
+			return commandResult{}, fmt.Errorf("%s: %w", rest[:end], err)
+		}
+		return commandResult{run: &runRequest{run: run, raw: raw, args: args}}, nil
 	}
 	return commandResult{}, fmt.Errorf("unknown command %q", input)
 }

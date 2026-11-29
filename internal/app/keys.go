@@ -155,6 +155,9 @@ func (s *session) openPrompt(command keybind.Command) (quit bool) {
 	case keybind.CommandInput:
 		s.search.prompt = newPrompt(false, s.search.commandHistory.Entries)
 		s.search.prompt.command = true
+		for name := range namedRuns(s.runs) {
+			s.search.prompt.runNames = append(s.search.prompt.runNames, name)
+		}
 	case keybind.FilterInput:
 		s.search.prompt = newPrompt(false, s.search.filterHistory.Entries)
 		s.search.prompt.filter = true
@@ -218,13 +221,18 @@ func (s *session) runCommand(action keybind.Action) {
 	if !ok {
 		run = RunCommand{Command: editCommand, label: "edit"}
 	}
+	s.runWith(run, !ok, "", nil)
+}
+
+// runWith runs run; raw and args are what followed the name of a ":NAME" run.
+func (s *session) runWith(run RunCommand, edit bool, raw string, args []string) {
 	file := commandFile(s.name)
 	s.search.message = ""
-	if !ok && file == "" {
+	if edit && file == "" {
 		s.search.message = "No file to edit"
 		return
 	}
-	cmd := shellCommand(run.Command, s.targetLine(), file)
+	cmd := shellCommand(run.Command, s.targetLine(), file, raw, args)
 	if run.Background {
 		runBackground(cmd, run.label, s.runFailures)
 		return
@@ -373,6 +381,10 @@ func (s *session) execute(input string) (quit bool) {
 	switch {
 	case result.filter:
 		return s.applyFilter(result.query)
+	case result.run != nil:
+		run := result.run.run
+		run.label = ":" + run.Name
+		s.runWith(run, false, result.run.raw, result.run.args)
 	case result.write != nil:
 		if err := s.startWrite(*result.write); err != nil {
 			s.search.message = err.Error()
