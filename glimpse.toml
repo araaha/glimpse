@@ -255,9 +255,9 @@
 #
 # A name makes it run from ":NAME args" too, with or without keys. The text
 # after the name is in $args and split like a POSIX shell (quotes and
-# backslashes) into $1, $2, ...; key-bound runs have an empty $args. $0 is "glimpse" (it was
-# "sh" before). Names
-# match [A-Za-z_][A-Za-z0-9_-]*, are unique, and may not be built-in commands.
+# backslashes) into $1, $2, ...; key-bound runs have an empty $args. $0 is
+# "glimpse" (it was "sh" before). Names match [A-Za-z_][A-Za-z0-9_-]*, are
+# unique, and may not be built-in commands.
 #[[run]]
 #name = "grepnote"
 #command = 'grep -n -- "$1" notes.txt | less'
