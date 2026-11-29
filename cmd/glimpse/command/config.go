@@ -27,6 +27,7 @@ type fileConfig struct {
 	NoClear         bool       `mapstructure:"no-clear"`
 	JumpTarget      jumpTarget `mapstructure:"jump-target"`
 	Label           string     `mapstructure:"label"`
+	SectionPattern  string     `mapstructure:"section-pattern"`
 	Search          struct {
 		SmartCase      bool           `mapstructure:"smart-case"`
 		IgnoreCase     bool           `mapstructure:"ignore-case"`
@@ -92,7 +93,7 @@ type jumpTarget string
 // flagKeys binds each flag that has a config key to that key.
 var flagKeys = map[string]string{
 	"cmdheight": "cmdheight", "chunk-size": "chunk-size", "follow": "follow",
-	"follow-name": "follow-name", "quit-if-one-screen": "quit-if-one-screen", "no-clear": "no-clear", "jump-target": "jump-target", "label": "label",
+	"follow-name": "follow-name", "quit-if-one-screen": "quit-if-one-screen", "no-clear": "no-clear", "jump-target": "jump-target", "label": "label", "section-pattern": "section-pattern",
 	"smart-case": "search.smart-case", "ignore-case": "search.ignore-case",
 	"case-sensitive": "search.case-sensitive", "incremental-search": "search.incremental",
 	"highlight-search": "search.highlight", "regex": "search.regex",

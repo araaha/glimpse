@@ -248,6 +248,7 @@ For man pages, the statusline shows the page name, taken from `$MAN_PN`.
 | <kbd>h</kbd>, <kbd>←</kbd> / <kbd>l</kbd>, <kbd>→</kbd> | Scroll unwrapped lines sideways |
 | <kbd>/</kbd> / <kbd>?</kbd> | Search forward / backward |
 | <kbd>n</kbd> / <kbd>N</kbd> | Repeat the search in the same / opposite direction |
+| <kbd>]</kbd> <kbd>]</kbd> / <kbd>[</kbd> <kbd>[</kbd> | Go to the next / previous section (a line matching `section-pattern`); `3]]` jumps three |
 | <kbd>&</kbd> | Show only lines matching a pattern; empty shows every line |
 | <kbd>m</kbd> then a letter / <kbd>'</kbd> then a letter | Mark the current line / go to a mark |
 | <kbd>'</kbd> <kbd>'</kbd> | Go back to where the last jump started |
@@ -284,6 +285,29 @@ pages.
 
 Search, filter and command history are saved in `$XDG_DATA_HOME/glimpse/`,
 usually `~/.local/share/glimpse/`.
+
+### Sections
+
+<kbd>]</kbd><kbd>]</kbd> and <kbd>[</kbd><kbd>[</kbd> jump to the next and
+previous line matching `section-pattern`, with the line placed at the jump
+target; a count jumps that many (`3]]`). By default that is the start of a git
+commit, a diff file or hunk, and a man page heading in capitals such as `NAME`
+or `SEE ALSO`:
+
+```
+^(commit [0-9a-f]{7,}|diff --git |@@ |[A-Z][A-Z0-9 ()-]*[A-Z0-9)]$)
+```
+
+Set your own with `section-pattern = '...'` in the config file (a top-level
+key), `--section-pattern`, `GLIMPSE_SECTION_PATTERN`, or `:set
+section-pattern=...` (the rest of the line, spaces included); an empty
+`section-pattern` in the config file or environment means the default. It is a regular
+expression matched like a search, case-sensitively, against the text without
+its colors; an invalid one is reported at startup, by `--check-config`, or by
+`:set`. A line counts once, however often it matches. The
+jump runs in the background like a search, stays within the lines shown by a
+filter, and leaves your search pattern and its highlights alone. With no
+further section, the view stays and the footer says so.
 
 ### Filtering
 
@@ -329,6 +353,7 @@ filter's pattern as the search (an inverse filter leaves the search alone).
 | `:marks`, `:delmarks a b`, `:delmarks!` | List marks, or delete some or all |
 | `:set OPTION`, `:set noOPTION` | Change an option, with vim's names: `ignorecase`, `smartcase`, `incsearch`, `hlsearch`, `magic`, `wrap`, `number`, `hex-colors` |
 | `:set jump-target=N` | Change where jumps land: `0` bottom, `0.5` middle, `1` top |
+| `:set section-pattern=REGEX` | Change the lines that `]]` and `[[` jump between |
 | `:set spool-quota=BYTES` | Raise the stream storage quota and resume reading |
 | `:w FILE`, `:w! FILE` | Save the input (only the filtered lines while a filter is set) to FILE, byte for byte; `~` expands, an existing file needs `!`, which replaces it atomically, keeping its mode. Runs in the background and reports lines and bytes written; a filtered write waits for the filter to check the input (an unfinished last line of a still-open stream is left out of a filtered write). Quitting meanwhile asks you to quit again, which cancels the write. Every write goes to a hidden `.NAME.glimpse-*` file beside FILE first, which only a killed process leaves behind; `:w!` needs write permission on that directory and keeps neither owner, group, ACLs nor xattrs |
 | `:q`, `:quit` | Quit |

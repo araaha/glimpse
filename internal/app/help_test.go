@@ -13,7 +13,7 @@ func TestHelpListsEffectiveBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(helpLines(a.Keys, a.SearchKeys, a.runs), "\n")
-	for _, want := range []string{"q  zq  <C-c>", "t  ", "(unbound)", "g?", "<PageDown>  <Space>", "<C-s>", ":set jump-target=N"} {
+	for _, want := range []string{"q  zq  <C-c>", "t  ", "(unbound)", "g?", "<PageDown>  <Space>", "<C-s>", ":set jump-target=N", "]]", "[["} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("help lacks %q:\n%s", want, text)
 		}

@@ -158,14 +158,21 @@ type viewState struct {
 }
 
 func (v *viewState) reflow(anchor, rows, height int, newData bool) {
+	v.reflowFrom(anchor, rows, height, newData, v.top <= max(0, rows-max(1, v.height)))
+}
+
+// reflowFrom is reflow with full, whether the old viewport had no blank rows,
+// decided by the caller in the old row space: v.top may already be remapped.
+func (v *viewState) reflowFrom(anchor, rows, height int, newData, full bool) {
 	v.top = anchor
 	if v.bottom || (v.follow && newData) {
 		v.top = max(0, rows-max(1, height))
 	}
 	v.bottom = false
 	// Expanding the viewport at EOF must reveal preceding text, not an empty
-	// row. Elsewhere, keep the byte-anchored top row unchanged.
-	if height > v.height {
+	// row. Elsewhere, keep the byte-anchored top row unchanged, including a
+	// jump that left blank rows below short input.
+	if height > v.height && full {
 		v.top = min(v.top, max(0, rows-max(1, height)))
 	}
 	v.height = height

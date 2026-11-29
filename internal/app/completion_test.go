@@ -49,7 +49,7 @@ func TestCompletionOptionsAreAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer application.Document.Close()
-	values := map[string]string{"jump-target=": "jump-target=1", "spool-quota=": "spool-quota=1000000000"}
+	values := map[string]string{"jump-target=": "jump-target=1", "spool-quota=": "spool-quota=1000000000", "section-pattern=": "section-pattern=^x"}
 	for _, option := range setOptions {
 		input := "set " + option
 		if value, ok := values[option]; ok {

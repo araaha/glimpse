@@ -145,6 +145,7 @@ func newRoot(run runner, checkTerminal func(io.Writer) error) *cobra.Command {
 	root.Flags().Bool("hex-colors", false, "color #RRGGBB codes with their own color in truecolor terminals")
 	root.Flags().Bool("wrap", true, "wrap long lines")
 	root.Flags().StringP("jump-target", "j", "1", "screen position for search matches and line jumps, from 0 (bottom) to 1 (top); .5 is the middle")
+	root.Flags().String("section-pattern", app.DefaultSectionPattern, "regular expression for the lines ]] and [[ jump between")
 	root.Flags().Int("cmdheight", int(ui.DefaultCmdHeight), "footer layout: -2 like -1 with the statusline initially hidden, -1 toggleable status/prompt row, 0 status with on-demand search row, 1 permanent status and search rows")
 
 	// Value completion: fixed choices, paths where they apply, and nothing
@@ -158,7 +159,7 @@ func newRoot(run runner, checkTerminal func(io.Writer) error) *cobra.Command {
 	} {
 		_ = root.RegisterFlagCompletionFunc(flag, cobra.FixedCompletions(values, cobra.ShellCompDirectiveNoFileComp))
 	}
-	for _, flag := range []string{"label", "chunk-size", "memory-budget", "spool-quota", "metadata-budget", "metadata-quota"} {
+	for _, flag := range []string{"label", "section-pattern", "chunk-size", "memory-budget", "spool-quota", "metadata-budget", "metadata-quota"} {
 		_ = root.RegisterFlagCompletionFunc(flag, cobra.NoFileCompletions)
 	}
 	_ = root.MarkPersistentFlagFilename("config", "toml")
@@ -222,7 +223,7 @@ func readOptions(config *viper.Viper, cmd *cobra.Command) (app.Options, error) {
 		return app.Options{}, fmt.Errorf("ambiguous-width must be 1 or 2")
 	}
 	options := app.Options{
-		CmdHeight: ui.CmdHeight(cfg.CmdHeight), ChunkSize: cfg.ChunkSize, NoClear: cfg.NoClear, QuitIfOneScreen: cfg.QuitIfOneScreen, Follow: cfg.Follow, FollowName: cfg.FollowName, Label: cfg.Label,
+		CmdHeight: ui.CmdHeight(cfg.CmdHeight), ChunkSize: cfg.ChunkSize, NoClear: cfg.NoClear, QuitIfOneScreen: cfg.QuitIfOneScreen, Follow: cfg.Follow, FollowName: cfg.FollowName, Label: cfg.Label, SectionPattern: cfg.SectionPattern,
 		AmbiguousWidth: cfg.Display.AmbiguousWidth, NoWrap: !cfg.Display.Wrap, LineNumbers: cfg.Display.LineNumbers, HexColors: cfg.Display.HexColors,
 		IncrementalSearch: cfg.Search.Incremental, NoSearchHighlight: !cfg.Search.Highlight, Literal: !cfg.Search.Regex,
 		MetadataBudget: cfg.Storage.MetadataBudget, MetadataQuota: cfg.Storage.MetadataQuota,

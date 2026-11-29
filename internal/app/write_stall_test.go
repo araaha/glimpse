@@ -15,10 +15,16 @@ import (
 // gatedWriter blocks every write until the gate is released.
 type gatedWriter struct {
 	io.Writer
-	gate <-chan struct{}
+	gate    <-chan struct{}
+	entered func()
 }
 
+// stallEntered is closed once a write has reached the gate of the latest
+// stalledTarget, so a test can act while the copy is known to be stuck.
+var stallEntered chan struct{}
+
 func (g gatedWriter) Write(p []byte) (int, error) {
+	g.entered()
 	<-g.gate
 	return g.Writer.Write(p)
 }
@@ -29,10 +35,14 @@ func (g gatedWriter) Write(p []byte) (int, error) {
 func stalledTarget(t *testing.T) (path string, release func()) {
 	t.Helper()
 	gate := make(chan struct{})
-	var once sync.Once
+	var once, enter sync.Once
 	release = func() { once.Do(func() { close(gate) }) }
+	entered := make(chan struct{})
+	stallEntered = entered
 	previous := writeDestination
-	writeDestination = func(w io.Writer) io.Writer { return gatedWriter{w, gate} }
+	writeDestination = func(w io.Writer) io.Writer {
+		return gatedWriter{w, gate, func() { enter.Do(func() { close(entered) }) }}
+	}
 	t.Cleanup(func() {
 		release()
 		writeDestination = previous
@@ -192,6 +202,14 @@ func TestRunWriteTruncatedWhileCopying(t *testing.T) {
 	viewer.typeText("w! " + target)
 	viewer.press("<Enter>")
 	waitFrame(t, viewer.frames, func(f ui.Frame) bool { return strings.Contains(f.Search, "Writing") })
+	// Truncate only once the copy is stuck after reading its first chunk. Before
+	// that it can read the truncated file ahead of the reload and fail with
+	// "input file was truncated" instead, which is also a correct failure.
+	select {
+	case <-stallEntered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the copy never reached its destination")
+	}
 	writeLog(t, path, "fresh\n", os.O_TRUNC)
 	// The copy is gated on its destination, so it cannot finish before the
 	// view shows the new content, which it does only after the reload.

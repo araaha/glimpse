@@ -255,6 +255,46 @@ func TestJumpTargetConfiguration(t *testing.T) {
 	}
 }
 
+func TestSectionPatternConfiguration(t *testing.T) {
+	for _, tt := range []struct {
+		name, config, env, wantErr string
+		args                       []string
+		want                       string
+	}{
+		{name: "default", want: app.DefaultSectionPattern},
+		{name: "flag", args: []string{"--section-pattern=^# "}, want: "^# "},
+		{name: "TOML", config: "section-pattern = '^## \\w'\n", want: `^## \w`},
+		{name: "environment overrides TOML", config: "section-pattern = '^a'\n", env: "^b", want: "^b"},
+		{name: "flag overrides environment", env: "^b", args: []string{"--section-pattern=^c"}, want: "^c"},
+		{name: "invalid TOML", config: "section-pattern = '('\n", wantErr: "section-pattern: invalid pattern"},
+		{name: "invalid flag", args: []string{"--section-pattern=["}, wantErr: "section-pattern: invalid pattern"},
+		{name: "not a string", config: "section-pattern = 7\n", wantErr: "'section-pattern' expected type 'string'"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", dir)
+			t.Setenv("GLIMPSE_SECTION_PATTERN", tt.env)
+			path := filepath.Join(dir, "test.toml")
+			if err := os.WriteFile(path, []byte(tt.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			root := newRoot(func(_ context.Context, application *app.App, input io.ReadCloser, _ string) error {
+				defer input.Close()
+				if application.SectionPattern != tt.want {
+					t.Fatalf("SectionPattern = %q, want %q", application.SectionPattern, tt.want)
+				}
+				return nil
+			}, nil)
+			root.SetIn(strings.NewReader(""))
+			root.SetArgs(append([]string{"--config", path}, tt.args...))
+			err := root.Execute()
+			if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestRootLoadsFileAndKeySequence(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

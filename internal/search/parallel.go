@@ -14,8 +14,11 @@ var errStraddled = errors.New("token straddles a chunk boundary")
 // Forward, the first chunk holding a match settles the result and cancels the
 // rest, so a nearby match costs about one chunk while a distant or absent one
 // is found at the parallel scan rate. Backward, as in FindFrom, the whole
-// prefix is scanned.
+// prefix is scanned, unless options.NoWrap asks for a search without wrapping.
 func FindParallel(ctx context.Context, source Source, query Query, origin, anchor int64, backward, include bool, options Options) (Result, error) {
+	if options.NoWrap {
+		return findNoWrap(ctx, source, query, origin, anchor, backward, include, options)
+	}
 	if options.Workers <= 1 {
 		return FindFrom(ctx, source, query, origin, anchor, backward, include)
 	}
@@ -56,6 +59,7 @@ type orderedScan struct {
 	query   Query
 	end     int64 // decoding limit: the snapshot end
 	options Options
+	strict  bool // the last chunk must not straddle stop either
 }
 
 // settle falls back to a sequential search when chunks could not be decoded
@@ -86,7 +90,7 @@ func (s orderedScan) find(start, stop int64, want func(int64) bool, last bool) (
 	}
 	bounds := []int64{start}
 	for next := start + size; next < stop; {
-		boundary, err := lineStart(s.source, next, stop)
+		boundary, err := nextLineStart(s.ctx, s.source, next, stop)
 		if err != nil {
 			return Result{}, err
 		}
@@ -159,9 +163,90 @@ func (s orderedScan) find(start, stop int64, want func(int64) bool, last bool) (
 			}
 			found = result.found
 		}
-		if result.straddled && i < count-1 {
+		if result.straddled && (i < count-1 || s.strict) {
 			return Result{}, errStraddled
 		}
 	}
 	return found, nil
+}
+
+// findNoWrap returns the nearest match beyond origin in the search direction,
+// never wrapping. Forward it scans from anchor. Backward it scans windows of
+// Workers chunks, nearest first, so a match close to origin costs about one
+// window however long the prefix is. A window starts after the last validated
+// raw newline before its nominal start; if a chunk finds that a token spans a
+// boundary, the result is recomputed by one exact scan.
+func findNoWrap(ctx context.Context, source Source, query Query, origin, anchor int64, backward, include bool, options Options) (Result, error) {
+	base, end := sourceStart(source), source.Len()
+	origin = min(max(base, origin), end)
+	anchor = min(max(base, anchor), origin)
+	options.Workers = max(1, options.Workers)
+	if options.ChunkSize <= 0 {
+		options.ChunkSize = DefaultChunkSize
+	}
+	scan := orderedScan{ctx: ctx, source: source, query: query, end: end, options: options}
+	exact := func() (Result, error) {
+		var found Result
+		last := end
+		if backward {
+			last = origin
+			if !include {
+				last--
+			}
+		}
+		err := walk(ctx, source, query, anchor, end, last, func(offset, _ int64) bool {
+			if backward {
+				if offset < origin || include && offset == origin {
+					found = Result{Offset: offset, Found: true}
+				}
+				return true
+			}
+			if offset > origin || include && offset == origin {
+				found = Result{Offset: offset, Found: true}
+				return false
+			}
+			return true
+		})
+		return found, err
+	}
+	if !backward {
+		eligible := func(offset int64) bool { return offset > origin || include && offset == origin }
+		found, err := scan.find(anchor, end, eligible, false)
+		if errors.Is(err, errStraddled) {
+			return exact()
+		}
+		return found, err
+	}
+	through := min(origin+1, end)
+	if !include {
+		through = origin
+	}
+	every := func(int64) bool { return true }
+	window := options.ChunkSize * int64(options.Workers)
+	for stop := through; stop > base; {
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
+		start := base
+		if stop-window > base {
+			var err error
+			if start, err = PrevLineStart(ctx, source, base, stop-window); err != nil {
+				return Result{}, err
+			}
+		}
+		// Only an earlier window can show that the start of the previous one
+		// lay inside a token.
+		scan.strict = stop != through
+		found, err := scan.find(start, stop, every, true)
+		if errors.Is(err, errStraddled) {
+			// The window's chunks, or its start, were not decodable alone.
+			anchor = base
+			return exact()
+		}
+		if found.Found || err != nil {
+			return found, err
+		}
+		stop = start
+	}
+	return Result{}, nil
 }

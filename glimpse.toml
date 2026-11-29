@@ -44,6 +44,13 @@
 # Write fractions as 0.5 or ".5", not .5.
 #jump-target = 1
 
+# Lines that ]] and [[ jump between: a regular expression, matched like a
+# search but case-sensitively, against the text without its styling. The
+# default matches a git commit, a diff file or hunk, and a man page heading
+# such as NAME or SEE ALSO.
+# Also :set section-pattern=REGEX.
+#section-pattern = '^(commit [0-9a-f]{7,}|diff --git |@@ |[A-Z][A-Z0-9 ()-]*[A-Z0-9)]$)'
+
 # Name shown for the input in the statusline. Standard input defaults to
 # $MAN_PN, which man(1) sets to the page name.
 #label = ""
@@ -192,6 +199,8 @@
 #filter = ["&"]
 #set-mark = ["m"]                   # then the mark's letter
 #jump-to-mark = ["'"]               # then the mark's letter, or ' to go back
+#next-section = ["]", "]"]          # a count jumps that many sections
+#previous-section = ["[", "["]
 #edit = ["v"]
 #help = ["g", "?"]
 

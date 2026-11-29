@@ -25,7 +25,9 @@ type searchReader struct {
 }
 
 func (r *searchReader) check(start, end int64) {
-	if start < r.boundary && end > r.boundary {
+	// A token ending exactly at the boundary also swallows the newline before
+	// it, unless it is only that newline.
+	if start < r.boundary && (end > r.boundary || end == r.boundary && start < r.boundary-1) {
 		r.straddled = true
 	}
 }

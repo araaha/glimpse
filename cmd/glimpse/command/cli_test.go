@@ -100,6 +100,7 @@ func TestCheckConfig(t *testing.T) {
 		"cmdheigth = 1\n[search]\nsmart_case = true\n": "unknown option(s): cmdheigth, search.smart_case",
 		"cmdheight = 5\n":                     "cmdheight must be",
 		"[keybinds]\ntop = ['gg']\n":          "invalid key",
+		"section-pattern = '('\n":             "section-pattern: invalid pattern",
 		"[display.unprintable]\nchar = '界'\n": "one cell wide",
 	} {
 		if _, err := execute(t, config, "--check-config"); err == nil || !strings.Contains(err.Error(), want) {

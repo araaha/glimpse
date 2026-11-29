@@ -89,9 +89,8 @@ func (q Query) compile() (matcher, error) {
 // such a literal is recognized from the parsed pattern instead; otherwise it
 // would get the regex path's non-overlapping matches.
 func literalRunes(re *regexp.Regexp, source string) ([]rune, bool) {
-	if prefix, complete := re.LiteralPrefix(); complete {
-		return []rune(prefix), true
-	}
+	// LiteralPrefix reports ^abc$ as a complete literal, as it skips the
+	// anchors, so only the parsed form decides.
 	parsed, err := syntax.Parse(source, syntax.Perl)
 	if err != nil {
 		return nil, false

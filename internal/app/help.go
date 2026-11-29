@@ -64,6 +64,7 @@ func helpLines(view, prompt *keybind.Matcher, runs map[keybind.Action]RunCommand
 		{"", "  wrap, number (nu), or hex-colors"},
 		{"Tab  Shift-Tab", "complete a : command, as in vim"},
 		{":set jump-target=N", "place jumps from 0 (bottom) to 1 (top); .5 is the middle"},
+		{":set section-pattern=RE", "change the lines ]] and [[ jump between"},
 		{":set spool-quota=N", "raise the stream storage quota in bytes"},
 	}})
 	width := 0

@@ -10,7 +10,7 @@ import (
 // have a no form, offered once the word being completed starts like it.
 var (
 	commandNames = []string{"bottom", "delmarks", "filter", "marks", "nofilter", "q", "quit", "set", "top", "w", "write"}
-	setOptions   = []string{"hex-colors", "hlsearch", "ignorecase", "incsearch", "jump-target=", "magic", "number", "smartcase", "spool-quota=", "wrap"}
+	setOptions   = []string{"hex-colors", "hlsearch", "ignorecase", "incsearch", "jump-target=", "magic", "number", "section-pattern=", "smartcase", "spool-quota=", "wrap"}
 )
 
 // completion cycles vim style: the first step replaces the word before the

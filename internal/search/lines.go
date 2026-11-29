@@ -71,7 +71,7 @@ func MatchingLines(ctx context.Context, source Source, query Query, start, end i
 		if len(ends) > 0 {
 			firstEnd = ends[0]
 		}
-		result := scanned{LineScan: LineScan{Lines: int64(len(ends)), Tail: tail, FirstEnd: firstEnd}, start: chunkStart, end: chunkEnd, straddled: straddled}
+		result := scanned{Lines: int64(len(ends)), Tail: tail, FirstEnd: firstEnd, start: chunkStart, end: chunkEnd, straddled: straddled}
 		mark := func(line int64) {
 			lineStart, lineEnd := chunkStart, chunkEnd
 			if line > 0 {

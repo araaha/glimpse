@@ -114,6 +114,16 @@ Screen position where search matches and line jumps land, from
 .B .5
 in the middle.
 .TP
+.BI \-\-section\-pattern " REGEX"
+Regular expression for the lines that
+.B ]]
+and
+.B [[
+jump between; see
+.BR KEYS .
+The default matches the start of a git commit, a diff file or hunk, and a
+man page heading in capitals.
+.TP
 .BR \-N ", " \-\-line\-numbers
 Show a line number gutter (toggle with
 .BR # ).
@@ -274,6 +284,28 @@ Search forward / backward.
 .TP
 .BR n " / " N
 Repeat the search in the same / opposite direction.
+.TP
+.BR ]] " / " [[
+Go to the next / previous section, a line matching
+.BR section\-pattern ,
+placing it at the jump target;
+.IB N ]]
+jumps
+.I N
+sections.
+The default pattern is
+.EX
+^(commit [0-9a\-f]{7,}|diff \-\-git |@@ |[A\-Z][A\-Z0\-9 ()\-]*[A\-Z0\-9)]$)
+.EE
+and, an empty
+.B section\-pattern
+meaning that default, matches the start of a git commit, a diff file or hunk, and a man page
+heading such as NAME or SEE ALSO.
+It is a regular expression matched case-sensitively against the text without
+its styling, as in a search, but the jump leaves the search pattern and its
+highlights alone.
+It stays within the lines a filter shows.
+With no further section the view stays and a message says so.
 .TP
 .B &
 Show only lines matching a pattern; an empty pattern shows every line again.
@@ -516,6 +548,9 @@ or
 .BI ":set jump\-target=" N
 Change the jump target, from 0 (bottom) to 1 (top).
 .TP
+.BI ":set section\-pattern=" REGEX
+Change the section pattern, the rest of the line, spaces included.
+.TP
 .BI ":set spool\-quota=" BYTES
 Raise the stream storage quota and resume reading.
 .PP
@@ -562,6 +597,7 @@ Top-level keys are
 .BR chunk\-size ,
 .BR follow ,
 .BR follow\-name ,
+.BR section\-pattern ,
 and
 .B jump\-target
 (a fraction must be written
@@ -659,7 +695,7 @@ an empty array disables it.
 View actions:
 quit, cancel, top, bottom, up, down, page\-up, page\-down, half\-page\-up,
 half\-page\-down, follow, toggle\-status, search\-forward, search\-backward,
-search\-next, search\-previous, command, filter, set\-mark, jump\-to\-mark,
+search\-next, search\-previous, command, filter, set\-mark, jump\-to\-mark, next\-section, previous\-section,
 toggle\-wrap, scroll\-left,
 scroll\-right, toggle\-line\-numbers, toggle\-hex\-colors, toggle\-highlight, edit,
 help.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/araaha/glimpse/internal/keybind"
 	"github.com/araaha/glimpse/internal/pager"
+	"github.com/araaha/glimpse/internal/search"
 	"github.com/araaha/glimpse/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
@@ -42,6 +43,7 @@ type Options struct {
 	UnprintableChar   string
 	UnprintableStyle  ui.Colors
 	JumpTarget        JumpTarget
+	SectionPattern    string // regular expression for lines that start a section; empty selects DefaultSectionPattern
 	Run               []RunCommand
 }
 
@@ -74,6 +76,7 @@ type App struct {
 	tempDir                       string // spool-dir, also used for spilled indexes
 	FilenameStyle                 string // statusline filename style: full, short, or tail
 	JumpTarget                    JumpTarget
+	SectionPattern                string // lines that start a section, for ]] and [[
 	runs                          map[keybind.Action]RunCommand
 	NoClear                       bool      // print the last screen of text after leaving the alternate screen
 	leaveOut                      io.Writer // where NoClear prints; nil is standard output
@@ -104,6 +107,12 @@ func New(options Options) (*App, error) {
 		if err := ui.ValidateCellText(options.UnprintableChar, options.AmbiguousWidth == 2); err != nil {
 			return nil, fmt.Errorf("unprintable char: %w", err)
 		}
+	}
+	if options.SectionPattern == "" {
+		options.SectionPattern = DefaultSectionPattern
+	}
+	if err := (search.Query{Text: options.SectionPattern}).Validate(); err != nil {
+		return nil, fmt.Errorf("section-pattern: %w", err)
 	}
 	model, err := ui.NewModel(options.CmdHeight)
 	if err != nil {
@@ -177,6 +186,7 @@ func New(options Options) (*App, error) {
 		Statusline:        statusline,
 		SearchHighlight:   highlight,
 		JumpTarget:        options.JumpTarget,
+		SectionPattern:    options.SectionPattern,
 		runs:              runs,
 		NoClear:           options.NoClear,
 		LineNumberStyle:   numbers,

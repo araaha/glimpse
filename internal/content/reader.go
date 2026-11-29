@@ -248,6 +248,10 @@ func (r *Reader) Next() (Token, error) {
 	return Token{Rune: ch, Raw: raw, Unprintable: unprintable, Start: start, End: r.offset, Style: r.style, UnderlineColor: r.underlineColor}, nil
 }
 
+// MaxEscapeBytes caps the bytes a CSI or string escape consumes after its
+// introducer; a token is at most MaxEscapeBytes+2 bytes long.
+const MaxEscapeBytes = 4096
+
 func (r *Reader) escape(ch rune, start int64) (Token, error) {
 	introducer := byte('[')
 	if ch == 0x1b {
@@ -276,7 +280,7 @@ func (r *Reader) escape(ch rune, start int64) (Token, error) {
 	}
 	if introducer == '[' {
 		var parameters strings.Builder
-		for count := 0; count < 4096; count++ {
+		for count := 0; count < MaxEscapeBytes; count++ {
 			b, err := r.reader.ReadByte()
 			if err != nil {
 				return r.incomplete(start, err)
@@ -300,7 +304,7 @@ func (r *Reader) escape(ch rune, start int64) (Token, error) {
 	if introducer == ']' || introducer == 'P' || introducer == '^' || introducer == '_' || introducer == 'X' {
 		escape := false
 		c1 := false
-		for count := 0; count < 4096; count++ {
+		for count := 0; count < MaxEscapeBytes; count++ {
 			b, err := r.reader.ReadByte()
 			if err != nil {
 				return r.incomplete(start, err)

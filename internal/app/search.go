@@ -43,6 +43,8 @@ type searchState struct {
 	workers        sync.WaitGroup
 	results        chan searchResponse
 	original       searchAnchor
+	section        *sectionJump     // the ]] or [[ being resolved; its searches leave query alone
+	queued         []sectionRequest // ]] and [[ pressed while a search was running
 }
 
 type searchAnchor struct {
@@ -58,7 +60,7 @@ func (s *searchState) stop() {
 		s.cancel = nil
 	}
 	s.generation++
-	s.busy, s.repeats = false, nil
+	s.busy, s.repeats, s.section, s.queued = false, nil, nil, nil
 }
 
 func (s *searchState) close() { s.stop(); s.workers.Wait() }
@@ -109,10 +111,10 @@ func (s *searchState) echoQuery() string {
 // start searches in the background. With an exact chunk index for the current
 // snapshot, chunks without matches are skipped instead of scanned; otherwise
 // chunks are scanned in parallel, nearest first.
-func (s *searchState) start(ctx context.Context, source search.Source, query search.Query, chunks search.Chunks, indexed bool, origin, anchor int64, backward, include bool) {
-	repeats := s.repeats
+func (s *searchState) start(ctx context.Context, source search.Source, query search.Query, chunks search.Chunks, indexed bool, origin, anchor int64, restart func(context.Context) (int64, error), backward, include, noWrap bool) {
+	repeats, section, queued := s.repeats, s.section, s.queued
 	s.stop()
-	s.repeats, s.busy, s.since = repeats, true, time.Now()
+	s.repeats, s.section, s.queued, s.busy, s.since = repeats, section, queued, true, time.Now()
 	ctx, s.cancel = context.WithCancel(ctx)
 	generation := s.generation
 	s.message = s.echoQuery()
@@ -121,10 +123,17 @@ func (s *searchState) start(ctx context.Context, source search.Source, query sea
 		defer s.workers.Done()
 		var result search.Result
 		var err error
-		if indexed {
+		if restart != nil {
+			// Reading back from origin for a restart point takes as long as the
+			// line is long, so it runs here and not on the UI goroutine.
+			anchor, err = restart(ctx)
+		}
+		switch {
+		case err != nil:
+		case indexed && !noWrap:
 			result, err = search.FindInChunks(ctx, source, query, chunks, origin, anchor, backward, include)
-		} else {
-			options := search.Options{Workers: max(1, runtime.GOMAXPROCS(0)-1)}
+		default:
+			options := search.Options{Workers: max(1, runtime.GOMAXPROCS(0)-1), NoWrap: noWrap}
 			result, err = search.FindParallel(ctx, source, query, origin, anchor, backward, include, options)
 		}
 		select {

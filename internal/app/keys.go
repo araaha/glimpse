@@ -102,6 +102,8 @@ func (s *session) apply(commands []keybind.Command) (quit bool) {
 			return s.openPrompt(command)
 		case keybind.SearchNext, keybind.SearchPrevious:
 			s.repeatSearch(command.Action == keybind.SearchPrevious)
+		case keybind.NextSection, keybind.PreviousSection:
+			s.jumpSection(command.Action == keybind.PreviousSection, command.Count)
 		case keybind.ToggleHighlight:
 			// Unlike the toggles in move, this keeps the search and its match.
 			s.HighlightSearch = !s.HighlightSearch
@@ -177,6 +179,9 @@ func (s *session) repeatSearch(reverse bool) {
 	if s.search.query == "" {
 		s.search.message = "No previous search"
 		return
+	}
+	if s.search.section != nil {
+		s.search.stop() // n belongs to the search, not to a section jump in progress
 	}
 	// Without a selected match, repeat from the jump target row.
 	origin, include := s.text.Offset(s.view.top+s.JumpTarget.Row(s.layout.Body.Height)), true

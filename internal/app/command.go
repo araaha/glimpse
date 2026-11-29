@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/araaha/glimpse/internal/keybind"
+	"github.com/araaha/glimpse/internal/search"
 )
 
 type commandResult struct {
@@ -85,6 +86,22 @@ func (a *App) command(input string) (commandResult, error) {
 		}
 		if line, err := strconv.Atoi(fields[0]); err == nil && line > 0 {
 			return commandResult{line: line}, nil
+		}
+	}
+	// The pattern is the rest of the line, so it may contain spaces.
+	if fields[0] == "set" && len(fields) > 1 {
+		rest := strings.TrimLeft(strings.TrimPrefix(strings.TrimLeft(input, " \t"), "set"), " \t")
+		if pattern, ok := strings.CutPrefix(rest, "section-pattern="); ok {
+			// Spaces before the pattern are skipped, but trailing ones are part of it.
+			pattern = strings.TrimRight(strings.TrimLeft(pattern, " \t"), "\r\n")
+			if pattern == "" {
+				return commandResult{}, fmt.Errorf("section-pattern requires a pattern")
+			}
+			if err := (search.Query{Text: pattern}).Validate(); err != nil {
+				return commandResult{}, err
+			}
+			a.SectionPattern = pattern
+			return commandResult{message: "section-pattern=" + pattern}, nil
 		}
 	}
 	if len(fields) == 2 && fields[0] == "set" {
