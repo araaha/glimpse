@@ -72,6 +72,12 @@ func TestCmdHeightConfiguration(t *testing.T) {
 		{name: "follow-name flag", args: []string{"--follow-name"}, wantErr: noTerminal},
 		{name: "follow-name TOML", config: "follow-name = true\n", wantErr: noTerminal},
 		{name: "invalid follow-name", config: "follow-name = 'maybe'\n", wantErr: "'follow-name' must be true or false"},
+		{name: "quit-if-one-screen short flag", args: []string{"-F"}, wantErr: noTerminal},
+		{name: "quit-if-one-screen TOML", config: "quit-if-one-screen = true\n", wantErr: noTerminal},
+		{name: "invalid quit-if-one-screen", config: "quit-if-one-screen = 'maybe'\n", wantErr: "'quit-if-one-screen' must be true or false"},
+		{name: "no-clear flag", args: []string{"--no-clear"}, wantErr: noTerminal},
+		{name: "no-clear TOML", config: "no-clear = true\n", wantErr: noTerminal},
+		{name: "invalid no-clear", config: "no-clear = 'maybe'\n", wantErr: "'no-clear' must be true or false"},
 		{name: "line numbers flag", args: []string{"-N"}, wantErr: noTerminal},
 		{name: "line numbers TOML", config: "[display]\nline-numbers = true\n[display.line-number-style]\nfg = 'yellow'\n", wantErr: noTerminal},
 		{name: "invalid line numbers", config: "[display]\nline-numbers = 'some'\n", wantErr: "'display.line-numbers' must be true or false"},
@@ -236,6 +242,46 @@ func TestJumpTargetConfiguration(t *testing.T) {
 				defer input.Close()
 				if got := application.JumpTarget.String(); got != tt.want {
 					t.Fatalf("JumpTarget = %s, want %s", got, tt.want)
+				}
+				return nil
+			}, nil)
+			root.SetIn(strings.NewReader(""))
+			root.SetArgs(append([]string{"--config", path}, tt.args...))
+			err := root.Execute()
+			if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestSectionPatternConfiguration(t *testing.T) {
+	for _, tt := range []struct {
+		name, config, env, wantErr string
+		args                       []string
+		want                       string
+	}{
+		{name: "default", want: app.DefaultSectionPattern},
+		{name: "flag", args: []string{"--section-pattern=^# "}, want: "^# "},
+		{name: "TOML", config: "section-pattern = '^## \\w'\n", want: `^## \w`},
+		{name: "environment overrides TOML", config: "section-pattern = '^a'\n", env: "^b", want: "^b"},
+		{name: "flag overrides environment", env: "^b", args: []string{"--section-pattern=^c"}, want: "^c"},
+		{name: "invalid TOML", config: "section-pattern = '('\n", wantErr: "section-pattern: invalid pattern"},
+		{name: "invalid flag", args: []string{"--section-pattern=["}, wantErr: "section-pattern: invalid pattern"},
+		{name: "not a string", config: "section-pattern = 7\n", wantErr: "'section-pattern' expected type 'string'"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", dir)
+			t.Setenv("GLIMPSE_SECTION_PATTERN", tt.env)
+			path := filepath.Join(dir, "test.toml")
+			if err := os.WriteFile(path, []byte(tt.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			root := newRoot(func(_ context.Context, application *app.App, input io.ReadCloser, _ string) error {
+				defer input.Close()
+				if application.SectionPattern != tt.want {
+					t.Fatalf("SectionPattern = %q, want %q", application.SectionPattern, tt.want)
 				}
 				return nil
 			}, nil)

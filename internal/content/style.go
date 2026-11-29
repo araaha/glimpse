@@ -13,12 +13,17 @@ type Style uint64
 
 // Color stores RGB+1 or a tagged terminal palette index; zero is terminal default.
 // Underline colors are independent of text colors and stored separately from Style.
-type Color uint32
+// The upper 32 bits carry the active hyperlink (see LinkID), so the underline
+// color word is the one place that records it wherever styles are saved.
+type Color uint64
 
 const indexedColorBase Color = 0x1000001
 
 // Index reports a terminal palette entry, whose appearance is theme-dependent.
-func (c Color) Index() (int, bool) { return int(c - indexedColorBase), c >= indexedColorBase }
+func (c Color) Index() (int, bool) {
+	c &= colorWord
+	return int(c - indexedColorBase), c >= indexedColorBase
+}
 
 // RGB returns the explicit RGB value, or the conventional palette approximation.
 // Renderers must check Index first to preserve terminal-theme colors.
@@ -26,6 +31,7 @@ func (c Color) RGB() (uint32, bool) {
 	if index, ok := c.Index(); ok {
 		return palette(index), true
 	}
+	c &= colorWord
 	return uint32(c) - 1, c != 0
 }
 

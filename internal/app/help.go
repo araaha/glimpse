@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/araaha/glimpse/internal/keybind"
@@ -37,15 +38,31 @@ func helpLines(view, prompt *keybind.Matcher, runs map[keybind.Action]RunCommand
 		sections = append(sections, current)
 	}
 	if len(runs) > 0 {
-		current := section{title: "Run commands ($line and $file are set)"}
+		current := section{title: "Run commands ($line $file; :NAME sets $args $1..)"}
+		describe := func(run RunCommand) string {
+			if run.Background {
+				return run.Command + "  (background)"
+			}
+			return run.Command
+		}
 		for _, binding := range view.Bindings() {
 			if run, ok := runs[binding.Action]; ok {
-				command := run.Command
-				if run.Background {
-					command += "  (background)"
+				key := keybind.Format(binding.Keys)
+				if run.Name != "" {
+					key += "  :" + run.Name
 				}
-				current.rows = append(current.rows, [2]string{keybind.Format(binding.Keys), command})
+				current.rows = append(current.rows, [2]string{key, describe(run)})
 			}
+		}
+		var unbound []RunCommand
+		for _, run := range runs {
+			if run.Name != "" && len(run.Keys) == 0 {
+				unbound = append(unbound, run)
+			}
+		}
+		slices.SortFunc(unbound, func(a, b RunCommand) int { return strings.Compare(a.Name, b.Name) })
+		for _, run := range unbound {
+			current.rows = append(current.rows, [2]string{":" + run.Name, describe(run)})
 		}
 		sections = append(sections, current)
 	}
@@ -53,15 +70,18 @@ func helpLines(view, prompt *keybind.Matcher, runs map[keybind.Action]RunCommand
 		{":N", "go to line N"},
 		{":top  :bottom", "go to the first or last line"},
 		{":filter PATTERN", "show only lines matching PATTERN"},
+		{":filter !PATTERN", "show only lines not matching PATTERN"},
 		{":nofilter", "show every line again"},
 		{":marks", "list the marks"},
 		{":delmarks a b  :delmarks!", "delete marks, or all of them"},
+		{":w FILE  :w! FILE", "save the input (filtered lines only while filtering) to FILE; ! overwrites"},
 		{":q  :quit", "quit"},
 		{":set OPTION", "enable ignorecase (ic), smartcase (scs),"},
 		{":set noOPTION", "  incsearch (is), hlsearch (hls), magic,"},
 		{"", "  wrap, number (nu), or hex-colors"},
 		{"Tab  Shift-Tab", "complete a : command, as in vim"},
 		{":set jump-target=N", "place jumps from 0 (bottom) to 1 (top); .5 is the middle"},
+		{":set section-pattern=RE", "change the lines ]] and [[ jump between"},
 		{":set spool-quota=N", "raise the stream storage quota in bytes"},
 	}})
 	width := 0

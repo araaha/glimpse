@@ -35,6 +35,23 @@ func writeLog(t *testing.T, path, text string, flag int) {
 	}
 }
 
+// rewriteLog replaces the file's content without an empty file in between,
+// which a watcher polling at the wrong moment would see as input of its own.
+func rewriteLog(t *testing.T, path, text string) {
+	t.Helper()
+	file, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := file.WriteAt([]byte(text), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(int64(len(text))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRunFollowsFileAppendsAndTruncation(t *testing.T) {
 	path, file := openFollowed(t, "one\ntwo\n")
 	viewer := startReaderViewer(t, Options{CmdHeight: ui.CmdHeightWithSearch, Follow: true}, file, path, 20, 5, false)

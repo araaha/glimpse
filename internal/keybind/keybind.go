@@ -33,6 +33,8 @@ const (
 	FilterInput        Action = "filter"
 	SetMark            Action = "set-mark"
 	JumpToMark         Action = "jump-to-mark"
+	NextSection        Action = "next-section"
+	PreviousSection    Action = "previous-section"
 	ToggleWrap         Action = "toggle-wrap"
 	ScrollLeft         Action = "scroll-left"
 	ScrollRight        Action = "scroll-right"
@@ -103,6 +105,8 @@ func Defaults() []Binding {
 		{FilterInput, []Key{"&"}},
 		{SetMark, []Key{"m"}},
 		{JumpToMark, []Key{"'"}},
+		{NextSection, []Key{"]", "]"}},
+		{PreviousSection, []Key{"[", "["}},
 		{ToggleWrap, []Key{"w"}},
 		{ScrollLeft, []Key{"h"}},
 		{ScrollLeft, []Key{"<Left>"}},
@@ -314,9 +318,11 @@ var Descriptions = map[Action]string{
 	SearchNext:         "repeat the search",
 	SearchPrevious:     "repeat the search in the opposite direction",
 	CommandInput:       "enter a : command",
-	FilterInput:        "show only lines matching a pattern; empty shows every line",
+	FilterInput:        "show only lines matching a pattern, or with a leading ! the others; empty shows every line",
 	SetMark:            "mark the line at the jump target: m then a letter",
 	JumpToMark:         "go to a marked line: ' then a letter, or ' for the previous position",
+	NextSection:        "go to the next line matching section-pattern; a count jumps that many",
+	PreviousSection:    "go to the previous line matching section-pattern",
 	ToggleWrap:         "toggle line wrapping",
 	ScrollLeft:         "scroll unwrapped lines left",
 	ScrollRight:        "scroll unwrapped lines right",

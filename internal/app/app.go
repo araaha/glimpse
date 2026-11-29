@@ -6,6 +6,7 @@ import (
 
 	"github.com/araaha/glimpse/internal/keybind"
 	"github.com/araaha/glimpse/internal/pager"
+	"github.com/araaha/glimpse/internal/search"
 	"github.com/araaha/glimpse/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
@@ -18,6 +19,7 @@ type Options struct {
 	ChunkSize         int
 	Follow            bool
 	FollowName        bool
+	StartLine         int    // open at this line, like :N; 0 for the start (or the end when following)
 	Label             string // statusline name for the input instead of its path
 	Keybinds          map[string][]string
 	SmartCase         bool
@@ -27,6 +29,8 @@ type Options struct {
 	IncrementalSearch bool
 	NoSearchHighlight bool
 	NoWrap            bool
+	NoClear           bool // leave the last screen of text in the terminal on exit
+	QuitIfOneScreen   bool // read by the command, which prints input that fits on a screen instead of running the pager
 	LineNumbers       bool
 	HexColors         bool
 	Storage           pager.StorageOptions
@@ -39,6 +43,7 @@ type Options struct {
 	UnprintableChar   string
 	UnprintableStyle  ui.Colors
 	JumpTarget        JumpTarget
+	SectionPattern    string // regular expression for lines that start a section; empty selects DefaultSectionPattern
 	Run               []RunCommand
 }
 
@@ -61,6 +66,7 @@ type App struct {
 	metadataBudget, metadataQuota int64
 	wideAmbiguous                 bool
 	follow, followName            bool
+	StartLine                     int    // from Options
 	Label                         string // statusline name for the input; empty shows its path
 	Statusline                    *ui.Statusline
 	SearchHighlight               tcell.Style
@@ -70,7 +76,10 @@ type App struct {
 	tempDir                       string // spool-dir, also used for spilled indexes
 	FilenameStyle                 string // statusline filename style: full, short, or tail
 	JumpTarget                    JumpTarget
+	SectionPattern                string // lines that start a section, for ]] and [[
 	runs                          map[keybind.Action]RunCommand
+	NoClear                       bool      // print the last screen of text after leaving the alternate screen
+	leaveOut                      io.Writer // where NoClear prints; nil is standard output
 }
 
 // New creates document storage and view state without initializing a terminal.
@@ -98,6 +107,12 @@ func New(options Options) (*App, error) {
 		if err := ui.ValidateCellText(options.UnprintableChar, options.AmbiguousWidth == 2); err != nil {
 			return nil, fmt.Errorf("unprintable char: %w", err)
 		}
+	}
+	if options.SectionPattern == "" {
+		options.SectionPattern = DefaultSectionPattern
+	}
+	if err := (search.Query{Text: options.SectionPattern}).Validate(); err != nil {
+		return nil, fmt.Errorf("section-pattern: %w", err)
 	}
 	model, err := ui.NewModel(options.CmdHeight)
 	if err != nil {
@@ -166,11 +181,14 @@ func New(options Options) (*App, error) {
 		wideAmbiguous:     options.AmbiguousWidth == 2,
 		follow:            options.Follow,
 		followName:        options.FollowName,
+		StartLine:         options.StartLine,
 		Label:             options.Label,
 		Statusline:        statusline,
 		SearchHighlight:   highlight,
 		JumpTarget:        options.JumpTarget,
+		SectionPattern:    options.SectionPattern,
 		runs:              runs,
+		NoClear:           options.NoClear,
 		LineNumberStyle:   numbers,
 		UnprintableStyle:  unprintable,
 		unprintableChar:   options.UnprintableChar,

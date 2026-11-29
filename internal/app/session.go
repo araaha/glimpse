@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -66,11 +67,18 @@ type session struct {
 	// The last painted frame.
 	previousLength      int64
 	previousRows        int
+	remapped            bool // updateText remapped view.top to a new row space
+	remapFull           bool // the old viewport had no blank rows
+	remapTop            int
 	previousIndexed     int64
 	previousPaused      bool
 	previousWatchStatus string
 	previousMode        string
 	body                bodyCache
+
+	write       *writeJob // the running :w, if any
+	writeStatus string    // its progress, shown when no message is
+	inputInfo   os.FileInfo
 }
 
 // bodyCache keeps the last painted rows, reused while G or a reflow waits
@@ -96,6 +104,11 @@ func (a *App) newSession(ctx context.Context, screen tcell.Screen, name string) 
 		layout: a.UI.Layout(screen.Size()), indexedWrap: a.Wrap,
 		previousLength: -1, previousIndexed: -1,
 	}
+	if a.StartLine > 0 {
+		// An explicit start line wins over following; F and G resume it.
+		s.view.follow = false
+		s.jumpLine(a.StartLine)
+	}
 	if s.display == "" && name != "" {
 		s.display, s.displayPath = ui.FormatFilename(name, a.FilenameStyle), true
 	}
@@ -115,8 +128,9 @@ func (s *session) close() error {
 	s.lineTotals.close()
 	s.counts.close()
 	s.search.close()
+	s.stopWrite()
 	s.indexWork.Stop()
-	return errors.Join(s.stopFilter(), s.text.Close())
+	return errors.Join(s.stopFilter("the viewer is closing"), s.text.Close())
 }
 
 func (s *session) newText(source ui.TextSource) (*ui.Text, error) {
@@ -184,7 +198,7 @@ func (s *session) reload() error {
 		return nil
 	}
 	keep, query := s.targetLine(), s.filter.query
-	if err := s.stopFilter(); err != nil {
+	if err := s.stopFilter("the input was reloaded"); err != nil {
 		return err
 	}
 	replacement, err := s.newText(s.Document)
@@ -260,14 +274,21 @@ func (s *session) updateText() error {
 		}
 		s.indexedWidth, s.indexedWrap = s.textWidth(), s.Wrap
 		if reflow {
+			// Whether the old viewport had no blank rows is a question about the
+			// old row space, which this remap is about to leave.
+			s.remapped, s.remapFull = true, s.view.top <= max(0, s.previousRows-max(1, s.view.height))
 			s.view.top = s.text.RowAt(anchor)
+			s.remapTop = s.view.top
 		}
 		s.dirty = true
 	}
 	pending := s.indexing()
-	if s.pendingLine > 0 && (s.pendingLine <= s.text.LineCount() || !pending) {
+	// Rolling retention renumbers lines after a discard, so a wait would
+	// never resolve to the requested line: jump to what is available.
+	discarded := !s.Document.RetainsAll() && s.Document.Start() > 0
+	if s.pendingLine > 0 && (s.pendingLine <= s.text.LineCount() || (!pending && !s.reading) || discarded) {
 		s.view.top = s.jumpTop(s.text.LineRow(s.pendingLine))
-		s.pendingLine = 0
+		s.pendingLine, s.dirty = 0, true
 	}
 	if s.hasPendingOffset && (s.pendingOffset < s.text.Indexed() || !pending) {
 		s.view.top = s.text.RowAt(s.pendingOffset)
@@ -289,7 +310,7 @@ func (s *session) scheduleIndex() {
 func (s *session) startSearch(origin int64, backward, include bool) {
 	key := s.searchKey()
 	chunks, indexed := s.counts.chunksFor(key)
-	s.search.start(s.ctx, s.viewSource(), key.query, chunks, indexed, origin, s.text.SearchAnchor(origin), backward, include)
+	s.search.start(s.ctx, s.viewSource(), key.query, chunks, indexed, origin, s.text.SearchAnchor(origin), nil, backward, include, false)
 }
 
 func (s *session) jumpBottom() {
@@ -315,6 +336,10 @@ func (s *session) searchDone(response searchResponse) {
 		return
 	}
 	s.search.busy = false
+	if s.search.section != nil {
+		s.sectionDone(response)
+		return
+	}
 	if response.result.Found && !response.available(s.viewStart(), s.viewSource().Len()) {
 		response.result.Found = false
 		response.err = fmt.Errorf("match was discarded by rolling retention; repeat to search available history")
@@ -327,14 +352,7 @@ func (s *session) searchDone(response searchResponse) {
 		s.search.matched = false
 	} else {
 		s.search.match, s.search.matched = response.result.Offset, true
-		s.clearPending()
-		s.pendingOffset, s.hasPendingOffset, s.pendingSearch, s.pendingPlace = s.search.match, true, true, false
-		if s.search.match < s.text.Indexed() {
-			s.view.top = s.jumpTop(s.text.RowAt(s.search.match))
-			s.revealColumn(s.search.match)
-			s.hasPendingOffset = false
-		}
-		s.view.follow, s.view.bottom = false, false
+		s.showMatch(s.search.match)
 		s.search.message = s.search.echoQuery()
 		if response.result.Wrapped && s.search.echo {
 			s.search.message += "  [wrapped]"
@@ -351,6 +369,7 @@ func (s *session) searchDone(response searchResponse) {
 		s.search.repeats = nil
 	}
 	s.dirty = true
+	s.runQueuedSection()
 }
 
 // tick runs once per frame: it flushes timed-out key sequences and repaints
@@ -374,6 +393,9 @@ func (s *session) tick(now time.Time) (quit bool, err error) {
 			return true, nil
 		}
 	}
+	if s.pollWrite(now) {
+		s.dirty = true
+	}
 	s.updateFilter()
 	length := s.viewSource().Len()
 	generation, _ := s.Document.Generation()
@@ -393,8 +415,9 @@ func (s *session) draw(length int64) error {
 	}
 	paused, discarded := s.Document.Paused(), s.Document.Start()
 	watchStatus := s.Document.WatchStatus()
-	s.UI.SetSearchVisible(s.search.prompt != nil || s.search.message != "" || paused || discarded > 0 || watchStatus != "")
+	s.UI.SetSearchVisible(s.search.prompt != nil || s.search.message != "" || s.writeStatus != "" || paused || discarded > 0 || watchStatus != "")
 	s.layout = s.UI.Layout(s.screen.Size())
+	s.remapped = false
 	if err := s.updateText(); err != nil {
 		return err
 	}
@@ -406,7 +429,11 @@ func (s *session) draw(length int64) error {
 		s.view.bottom, s.wantBottom = false, false
 	}
 	anchor := s.text.Offset(s.view.top)
-	s.view.reflow(s.text.RowAt(anchor), s.text.RowCount(), s.layout.Body.Height, length != s.previousLength || s.text.RowCount() != s.previousRows || s.text.Indexed() != s.previousIndexed)
+	full := s.view.top <= max(0, s.text.RowCount()-max(1, s.view.height))
+	if s.remapped && s.view.top == s.remapTop {
+		full = s.remapFull
+	}
+	s.view.reflowFrom(s.text.RowAt(anchor), s.text.RowCount(), s.layout.Body.Height, length != s.previousLength || s.text.RowCount() != s.previousRows || s.text.Indexed() != s.previousIndexed, full)
 	top := s.text.Offset(s.view.top)
 	s.text.SetLeft(s.left)
 	// A reflow restarts the row index, and until it reaches the old top row the
@@ -518,6 +545,9 @@ func (s *session) searchWaiting(now time.Time) bool {
 // the watcher or storage has something to report.
 func (s *session) footer(paused bool, discarded int64, watchStatus string) string {
 	message := s.search.message
+	if message == "" {
+		message = s.writeStatus
+	}
 	if watchStatus != "" {
 		message = watchStatus
 	}
@@ -575,8 +605,20 @@ func (s *session) showPrompt(frame *ui.Frame) {
 	frame.Search = prefix + string(p.text)
 	frame.Ghost = p.ghost()
 	if !p.command && len(p.text) > 0 {
-		if err := s.query(string(p.text)).Validate(); err != nil {
-			frame.Ghost = "  " + err.Error()
+		text := string(p.text)
+		if p.filter {
+			pattern, _, err := parseFilter(text)
+			if err != nil {
+				frame.Ghost = "  " + err.Error()
+				text = ""
+			} else {
+				text = pattern
+			}
+		}
+		if text != "" {
+			if err := s.query(text).Validate(); err != nil {
+				frame.Ghost = "  " + err.Error()
+			}
 		}
 	}
 	frame.SearchActive = true

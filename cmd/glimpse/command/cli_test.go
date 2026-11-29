@@ -58,7 +58,7 @@ func TestCompletion(t *testing.T) {
 		}
 	}
 	// Nushell splits a declared --wrap=false into two arguments.
-	if out, _ := execute(t, "", "--completion", "nushell"); strings.Contains(out, "--wrap") || !strings.Contains(out, "--retention: string@") {
+	if out, _ := execute(t, "", "--completion", "nushell"); strings.Contains(out, "--wrap") || !strings.Contains(out, "--retention: string@") || !strings.Contains(out, "...args: path") {
 		t.Fatalf("nushell extern declares boolean flags or lacks value completion:\n%s", out)
 	}
 	// Completion scripts call back into the hidden __complete command.
@@ -100,6 +100,7 @@ func TestCheckConfig(t *testing.T) {
 		"cmdheigth = 1\n[search]\nsmart_case = true\n": "unknown option(s): cmdheigth, search.smart_case",
 		"cmdheight = 5\n":                     "cmdheight must be",
 		"[keybinds]\ntop = ['gg']\n":          "invalid key",
+		"section-pattern = '('\n":             "section-pattern: invalid pattern",
 		"[display.unprintable]\nchar = '界'\n": "one cell wide",
 	} {
 		if _, err := execute(t, config, "--check-config"); err == nil || !strings.Contains(err.Error(), want) {

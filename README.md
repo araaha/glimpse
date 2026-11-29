@@ -24,6 +24,11 @@ Highlights
   quick to scroll and search
 - **Vim-like** `/` regular expression search, `:` commands with `:set` and autocomplete, `gg`,
   `G`, counts, and keys like `zq` you can rebind in a TOML file
+- **Clickable links** OSC 8 hyperlinks, such as `ls --hyperlink` and `rg --hyperlink-format`
+  output, stay clickable in terminals that support them, also across wrapped
+  rows and horizontal scrolling (only the most recent million distinct links
+  are kept). Other terminal control sequences are never
+  passed through
 - **Scriptable** Bind keys to shell commands that receive the current file
   and line
 - **Batteries-included** Comes with built-in completions for Bash, Zsh, Fish and Nushell
@@ -40,6 +45,7 @@ Table of Contents
     * [Searching](#searching)
     * [Filtering](#filtering)
     * [Commands](#commands)
+* [Short input and exit](#short-input-and-exit)
 * [Configuration](#configuration)
     * [Key bindings](#key-bindings)
     * [Running commands](#running-commands)
@@ -197,11 +203,20 @@ Usage
 
 ```sh
 glimpse FILE
+glimpse +N FILE
 command | glimpse
 ```
 
 With no file, or `-`, glimpse reads standard input. Keys are read from the
 terminal, so piped input works.
+
+`+N` (digits only, before or after the file) opens at line N, placed at the
+jump target as `:N` does. It takes precedence over `--follow` for the initial
+position, and `+0` is ignored. Any other argument starting with `+` is a file
+name; to open a file named like `+5`, write `./+5`. On a stream that is still
+open, `+N` (like `:N` and `NG`) waits until line N arrives; moving or opening a
+prompt cancels the wait. With `-F`, input that fits on one screen is still
+printed in full regardless of `+N`.
 
 > [!NOTE]
 > When standard output is not a terminal, glimpse copies its input unchanged,
@@ -238,6 +253,7 @@ For man pages, the statusline shows the page name, taken from `$MAN_PN`.
 | <kbd>h</kbd>, <kbd>←</kbd> / <kbd>l</kbd>, <kbd>→</kbd> | Scroll unwrapped lines sideways |
 | <kbd>/</kbd> / <kbd>?</kbd> | Search forward / backward |
 | <kbd>n</kbd> / <kbd>N</kbd> | Repeat the search in the same / opposite direction |
+| <kbd>]</kbd> <kbd>]</kbd> / <kbd>[</kbd> <kbd>[</kbd> | Go to the next / previous section (a line matching `section-pattern`); `3]]` jumps three |
 | <kbd>&</kbd> | Show only lines matching a pattern; empty shows every line |
 | <kbd>m</kbd> then a letter / <kbd>'</kbd> then a letter | Mark the current line / go to a mark |
 | <kbd>'</kbd> <kbd>'</kbd> | Go back to where the last jump started |
@@ -275,6 +291,29 @@ pages.
 Search, filter and command history are saved in `$XDG_DATA_HOME/glimpse/`,
 usually `~/.local/share/glimpse/`.
 
+### Sections
+
+<kbd>]</kbd><kbd>]</kbd> and <kbd>[</kbd><kbd>[</kbd> jump to the next and
+previous line matching `section-pattern`, with the line placed at the jump
+target; a count jumps that many (`3]]`). By default that is the start of a git
+commit, a diff file or hunk, and a man page heading in capitals such as `NAME`
+or `SEE ALSO`:
+
+```
+^(commit [0-9a-f]{7,}|diff --git |@@ |[A-Z][A-Z0-9 ()-]*[A-Z0-9)]$)
+```
+
+Set your own with `section-pattern = '...'` in the config file (a top-level
+key), `--section-pattern`, `GLIMPSE_SECTION_PATTERN`, or `:set
+section-pattern=...` (the rest of the line, spaces included); an empty
+`section-pattern` in the config file or environment means the default. It is a regular
+expression matched like a search, case-sensitively, against the text without
+its colors; an invalid one is reported at startup, by `--check-config`, or by
+`:set`. A line counts once, however often it matches. The
+jump runs in the background like a search, stays within the lines shown by a
+filter, and leaves your search pattern and its highlights alone. With no
+further section, the view stays and the footer says so.
+
 ### Filtering
 
 `&pattern` shows only the lines that match, like `grep` inside the pager. The
@@ -287,14 +326,24 @@ followed log keeps up with new lines:
 journalctl -f | glimpse --follow   # then &error
 ```
 
-The filter's pattern also becomes the search, as in ov: its matches are
+The filter's pattern also becomes the search, as in ov (except for an inverse
+filter, below): its matches are
 highlighted, and `n` and `N` step through them. With `--incremental-search`,
 matches on screen are highlighted as you type the pattern, and Esc brings back
 the earlier search.
 
+`&!pattern` (or `:filter !PATTERN`) is the inverse: it shows only the lines that
+do *not* match, with searches, `G` and `:N` working the same way. Because the
+pattern matches none of the lines shown, it does not become the search (and is
+not highlighted while typed); the earlier search stays. To filter for a literal
+`!` at the very start of the pattern, escape it: `&\!foo` (a `\!` anywhere else
+is not special). A lone `!` is an error. An unfinished last line that is shown
+because it does not match stays shown as it grows, even if the finished line
+would match.
+
 Searches, `G` and `:N` work within the matching lines. `&` and Enter, or
 `:nofilter`, shows every line again with the same line in view, keeping the
-filter's pattern as the search.
+filter's pattern as the search (an inverse filter leaves the search alone).
 
 > [!NOTE]
 > Filtering is not available with `--retention=rolling`.
@@ -305,14 +354,35 @@ filter's pattern as the search.
 | --- | --- |
 | `:N` | Go to line N |
 | `:top`, `:bottom` | Go to the first or last line |
-| `:filter PATTERN`, `:nofilter` | Show only matching lines, or every line again |
+| `:filter PATTERN`, `:filter !PATTERN`, `:nofilter` | Show only matching lines, only lines that do not match, or every line again |
 | `:marks`, `:delmarks a b`, `:delmarks!` | List marks, or delete some or all |
 | `:set OPTION`, `:set noOPTION` | Change an option, with vim's names: `ignorecase`, `smartcase`, `incsearch`, `hlsearch`, `magic`, `wrap`, `number`, `hex-colors` |
 | `:set jump-target=N` | Change where jumps land: `0` bottom, `0.5` middle, `1` top |
+| `:set section-pattern=REGEX` | Change the lines that `]]` and `[[` jump between |
 | `:set spool-quota=BYTES` | Raise the stream storage quota and resume reading |
+| `:w FILE`, `:w! FILE` | Save the input (only the filtered lines while a filter is set) to FILE, byte for byte; `~` expands, an existing file needs `!`, which replaces it atomically, keeping its mode. Runs in the background and reports lines and bytes written; a filtered write waits for the filter to check the input (an unfinished last line of a still-open stream is left out of a filtered write). Quitting meanwhile asks you to quit again, which cancels the write. Every write goes to a hidden `.NAME.glimpse-*` file beside FILE first, which only a killed process leaves behind; `:w!` needs write permission on that directory and keeps neither owner, group, ACLs nor xattrs |
 | `:q`, `:quit` | Quit |
 
-<kbd>Tab</kbd> completes commands and option names.
+<kbd>Tab</kbd> completes commands, option names, and the file name after `:w`.
+
+Short input and exit
+--------------------
+
+Both are off by default.
+
+- `-F`, `--quit-if-one-screen` prints the input and exits without paging when
+  all of it fits on the screen, like `less -F`. The whole terminal height
+  counts, and with wrapping on (the default) long lines take several rows; the
+  text is printed as it came, ANSI styles included. Input containing other
+  control characters or escape sequences (anything but tab, carriage return,
+  backspace and SGR styling) is paged instead, as is input much larger than a
+  screen, and nothing is printed with `--follow` or `--follow-name`. Piped input
+  is judged once it ends or outgrows the screen. A stream that is still open and
+  fits after half a second is paged as usual.
+- `--no-clear` leaves the last screen of text in the terminal after quitting,
+  like `less -X`, instead of restoring what was there before. Glimpse still
+  uses the alternate screen while running, then prints the visible lines, with
+  their styles, to the normal screen on exit.
 
 Configuration
 -------------
@@ -393,9 +463,30 @@ command = 'printf %s "$line" | wl-copy'
 background = true
 ```
 
+A run may have a `name` instead of keys, or as well. `:NAME args` then runs it
+like the key binding does. The text after the name, with leading spaces
+removed, is in `$args`; it is also split into words, as a POSIX shell would
+with single quotes, double quotes and backslashes, and passed as `$1`, `$2`,
+and so on. An unterminated quote is an error and nothing runs. Key-bound runs
+have an empty `$args` and no `$1`. `$0` is `glimpse` for every run (it was
+`sh` before). Names are Tab-completed with the built-in
+commands and listed in `g?`.
+
+```toml
+# :grepnote TEXT searches notes.txt for TEXT.
+[[run]]
+name = "grepnote"
+command = 'grep -n -- "$1" notes.txt | less'
+```
+
+A name matches `^[A-Za-z_][A-Za-z0-9_-]*$`, must be unique, and may not be a
+built-in command such as `q`, `w`, `top`, `set` or `filter`. Each run needs
+keys or a name. `--check-config` and startup reject anything else.
+
 > [!WARNING]
 > The variables are never pasted into the command text, so file names with
-> spaces or quotes are safe as long as you quote `"$file"`.
+> spaces or quotes are safe as long as you quote `"$file"`. Quote `"$1"` and
+> `"$args"` the same way.
 
 If a command fails, its exit status is shown. When a foreground command saves
 the file by renaming a new file over it, as vim does, glimpse reopens the new

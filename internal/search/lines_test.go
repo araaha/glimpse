@@ -34,6 +34,10 @@ func referenceLines(input, pattern string, partial, keepFirst bool) LineScan {
 		}
 	}
 	scan.Tail = offset
+	scan.FirstEnd = int64(len(input))
+	if i := strings.IndexByte(input, '\n'); i >= 0 {
+		scan.FirstEnd = int64(i + 1)
+	}
 	return scan
 }
 
@@ -78,9 +82,36 @@ func TestMatchingLinesHiddenNewline(t *testing.T) {
 		}
 		start := int64(strings.Index(input, "\x1b]"))
 		end := int64(strings.Index(input, "three"))
-		want := LineScan{Runs: []LineRun{{Start: start, End: end, Line: 1, Lines: 1}}, Lines: 3, Tail: int64(len(input))}
+		want := LineScan{Runs: []LineRun{{Start: start, End: end, Line: 1, Lines: 1}}, Lines: 3, Tail: int64(len(input)), FirstEnd: 4}
 		if fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Fatalf("size %d: got %+v, want %+v", size, got, want)
+		}
+	}
+}
+
+// FirstEnd is where the first line ends for every chunk size, including when
+// a newline is hidden inside an OSC string, and the end of the range when
+// the line is unfinished.
+func TestMatchingLinesFirstEnd(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  int64
+	}{
+		{"abc\ndef\n", 4},
+		{"x\x1b]8;;a\nb\x1b\\y\nz\n", 13},
+		{"unfinished", 10},
+	} {
+		source := benchmarkSource{strings.NewReader(tc.input)}
+		for _, size := range []int64{1, 2, 3, 4, 64} {
+			for _, keepFirst := range []bool{false, true} {
+				got, err := MatchingLines(context.Background(), source, Query{Text: "d"}, 0, source.Len(), true, keepFirst, Options{ChunkSize: size, Workers: 2})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.FirstEnd != tc.want {
+					t.Fatalf("%q size %d: FirstEnd %d, want %d", tc.input, size, got.FirstEnd, tc.want)
+				}
+			}
 		}
 	}
 }

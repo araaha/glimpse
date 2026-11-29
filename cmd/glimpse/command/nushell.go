@@ -48,7 +48,7 @@ func writeNushellCompletion(root *cobra.Command, out io.Writer) error {
 		}
 		fmt.Fprintf(&b, ": %s # %s\n", nushellType(root, flag), flag.Usage)
 	})
-	b.WriteString("    file?: path # file to show; standard input when omitted or -\n]\n")
+	b.WriteString("    ...args: path # [+N] [FILE | -]: start line and file; standard input when no file or -\n]\n")
 	_, err := io.WriteString(out, b.String())
 	return err
 }

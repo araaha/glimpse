@@ -94,12 +94,16 @@ func (s *session) apply(commands []keybind.Command) (quit bool) {
 	for _, command := range commands {
 		switch command.Action {
 		case keybind.Quit:
-			return true
+			if s.quit() {
+				return true
+			}
 		case keybind.SearchForward, keybind.SearchBackward, keybind.CommandInput, keybind.FilterInput:
 			// The prompt takes the rest of the key sequence.
 			return s.openPrompt(command)
 		case keybind.SearchNext, keybind.SearchPrevious:
 			s.repeatSearch(command.Action == keybind.SearchPrevious)
+		case keybind.NextSection, keybind.PreviousSection:
+			s.jumpSection(command.Action == keybind.PreviousSection, command.Count)
 		case keybind.ToggleHighlight:
 			// Unlike the toggles in move, this keeps the search and its match.
 			s.HighlightSearch = !s.HighlightSearch
@@ -151,6 +155,9 @@ func (s *session) openPrompt(command keybind.Command) (quit bool) {
 	case keybind.CommandInput:
 		s.search.prompt = newPrompt(false, s.search.commandHistory.Entries)
 		s.search.prompt.command = true
+		for name := range namedRuns(s.runs) {
+			s.search.prompt.runNames = append(s.search.prompt.runNames, name)
+		}
 	case keybind.FilterInput:
 		s.search.prompt = newPrompt(false, s.search.filterHistory.Entries)
 		s.search.prompt.filter = true
@@ -175,6 +182,9 @@ func (s *session) repeatSearch(reverse bool) {
 	if s.search.query == "" {
 		s.search.message = "No previous search"
 		return
+	}
+	if s.search.section != nil {
+		s.search.stop() // n belongs to the search, not to a section jump in progress
 	}
 	// Without a selected match, repeat from the jump target row.
 	origin, include := s.text.Offset(s.view.top+s.JumpTarget.Row(s.layout.Body.Height)), true
@@ -211,13 +221,18 @@ func (s *session) runCommand(action keybind.Action) {
 	if !ok {
 		run = RunCommand{Command: editCommand, label: "edit"}
 	}
+	s.runWith(run, !ok, "", nil)
+}
+
+// runWith runs run; raw and args are what followed the name of a ":NAME" run.
+func (s *session) runWith(run RunCommand, edit bool, raw string, args []string) {
 	file := commandFile(s.name)
 	s.search.message = ""
-	if !ok && file == "" {
+	if edit && file == "" {
 		s.search.message = "No file to edit"
 		return
 	}
-	cmd := shellCommand(run.Command, s.targetLine(), file)
+	cmd := shellCommand(run.Command, s.targetLine(), file, raw, args)
 	if run.Background {
 		runBackground(cmd, run.label, s.runFailures)
 		return
@@ -360,12 +375,21 @@ func (s *session) execute(input string) (quit bool) {
 		return false
 	}
 	if result.quit {
-		return true
+		return s.quit()
 	}
 	s.search.message = result.message
 	switch {
 	case result.filter:
 		return s.applyFilter(result.query)
+	case result.run != nil:
+		run := result.run.run
+		run.label = ":" + run.Name
+		s.runWith(run, false, result.run.raw, result.run.args)
+	case result.write != nil:
+		if err := s.startWrite(*result.write); err != nil {
+			s.search.message = err.Error()
+			return false
+		}
 	case result.listMarks:
 		s.help, s.helpView = s.markLines(), viewState{}
 	case result.deleteMarks != "":
@@ -396,15 +420,16 @@ func (s *session) execute(input string) (quit bool) {
 
 // applyFilter sets or clears the filter. A filter that is set also becomes the
 // search, as in ov, so its matches are highlighted and n and N step through
-// them; clearing it keeps that search. Reloads refilter with setFilter alone,
+// them; clearing it keeps that search, and so does an inverse filter, whose
+// pattern matches none of the lines shown. Reloads refilter with setFilter alone,
 // leaving any later search in place.
 func (s *session) applyFilter(query string) (quit bool) {
 	if err := s.setFilter(query); err != nil {
 		s.search.message = fmt.Sprintf("Filter: %v", err)
 		return false
 	}
-	if query != "" && s.filtered() && s.filter.query == query {
-		s.search.query, s.search.backward, s.search.matched = query, false, false
+	if query != "" && s.filtered() && s.filter.query == query && !s.filter.invert {
+		s.search.query, s.search.backward, s.search.matched = s.filter.pattern, false, false
 	}
 	return false
 }
@@ -444,8 +469,8 @@ func (s *session) preview() {
 func (s *session) previewFilter(p *prompt) {
 	s.search.stop()
 	s.search.restore()
-	if query := string(p.text); query != "" && s.query(query).Validate() == nil {
-		s.search.query, s.search.backward, s.search.matched = query, false, false
+	if pattern, invert, err := parseFilter(string(p.text)); err == nil && pattern != "" && !invert && s.query(pattern).Validate() == nil {
+		s.search.query, s.search.backward, s.search.matched = pattern, false, false
 	}
 }
 

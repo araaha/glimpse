@@ -21,6 +21,17 @@
 #   -2  like -1, with the statusline initially hidden
 #cmdheight = 0
 
+# Print the input and exit, without paging, if all of it fits on the screen
+# (the whole terminal height, with wrapped lines counted as several rows), like
+# less -F. A stream still open after half a second is paged as usual, and so is
+# input with control characters or escape sequences other than SGR styles, and
+# any input while following (follow or follow-name).
+#quit-if-one-screen = false
+
+# Leave the last screen of text in the terminal on exit instead of restoring
+# what was there before, like less -X.
+#no-clear = false
+
 # Keep the view at the end of the input as it grows (toggle with F).
 #follow = false
 
@@ -32,6 +43,13 @@
 # to 1 (top), with 0.5 in the middle.
 # Write fractions as 0.5 or ".5", not .5.
 #jump-target = 1
+
+# Lines that ]] and [[ jump between: a regular expression, matched like a
+# search but case-sensitively, against the text without its styling. The
+# default matches a git commit, a diff file or hunk, and a man page heading
+# such as NAME or SEE ALSO.
+# Also :set section-pattern=REGEX.
+#section-pattern = '^(commit [0-9a-f]{7,}|diff --git |@@ |[A-Z][A-Z0-9 ()-]*[A-Z0-9)]$)'
 
 # Name shown for the input in the statusline. Standard input defaults to
 # $MAN_PN, which man(1) sets to the page name.
@@ -181,6 +199,8 @@
 #filter = ["&"]
 #set-mark = ["m"]                   # then the mark's letter
 #jump-to-mark = ["'"]               # then the mark's letter, or ' to go back
+#next-section = ["]", "]"]          # a count jumps that many sections
+#previous-section = ["[", "["]
 #edit = ["v"]
 #help = ["g", "?"]
 
@@ -218,3 +238,12 @@
 #keys = ["s", "y"]
 #command = 'printf %s "$line" | wl-copy'
 #background = true
+#
+# A name makes it run from ":NAME args" too, with or without keys. The text
+# after the name is in $args and split like a POSIX shell (quotes and
+# backslashes) into $1, $2, ...; key-bound runs have an empty $args. $0 is "glimpse" (it was
+# "sh" before). Names
+# match [A-Za-z_][A-Za-z0-9_-]*, are unique, and may not be built-in commands.
+#[[run]]
+#name = "grepnote"
+#command = 'grep -n -- "$1" notes.txt | less'

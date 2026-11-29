@@ -4,16 +4,60 @@ glimpse \- a terminal pager for files and streams
 .SH SYNOPSIS
 .B glimpse
 .RI [ OPTIONS ]
+.RB [ + \fIN\fP ]
 .RI [ FILE | \- ]
 .br
 .IB command " | glimpse"
 .RI [ OPTIONS ]
+.RB [ + \fIN\fP ]
 .SH DESCRIPTION
 .B glimpse
 shows a file, or its standard input, one screen at a time.
 It stays responsive on very large files and on indefinitely long lines,
 renders ANSI colors and man-page overstrikes safely, and never passes
 terminal control sequences from the input through to the terminal.
+The exception is OSC 8 hyperlinks (as written by
+.BR "ls \-\-hyperlink" ),
+which are redisplayed as links, with a safe URI, so that terminals
+supporting them keep them clickable.
+Only the most recent million distinct links are remembered.
+They are dropped from the screen printed by
+.BR \-\-no\-clear ,
+and input containing them is paged rather than printed by
+.BR \-F .
+A string escape over 16 KiB is hidden only up to that size.
+.PP
+.BI + N
+opens at line
+.IR N ,
+placed at the jump target as
+.B :\fIN\fP
+does; it may come before or after
+.IR FILE ,
+takes precedence over
+.B \-\-follow
+for the initial position, and
+.B +0
+is ignored.
+Any other argument starting with
+.B +
+is a file name; to open a file named like
+.BR +5 ,
+write
+.BR ./+5 .
+On a stream that is still open,
+.BI + N
+(like
+.B :\fIN\fP
+and
+.BI \fIN\fPG )
+waits until line
+.I N
+arrives; moving or opening a prompt cancels the wait.
+With
+.BR \-F ,
+input that fits on one screen is still printed in full regardless of
+.BI + N .
 .PP
 Regular files are read in place and watched for appends, truncation, and
 (with
@@ -40,6 +84,25 @@ can be answered first.
 .SH OPTIONS
 .SS Viewing
 .TP
+.BR \-F ", " \-\-quit\-if\-one\-screen
+Print the input and exit without paging if all of it fits on the screen, like
+.BR "less \-F" .
+The whole terminal height counts, and with wrapping long lines take several
+rows; the input is printed unchanged, including ANSI styles.
+Input with other control characters or escape sequences (anything but tab,
+carriage return, backspace and SGR styling), or much larger than a screen, is
+paged instead, and nothing is printed with
+.B \-\-follow
+or
+.BR \-\-follow\-name .
+Piped input is judged once it ends or outgrows the screen; a stream still open
+and short after half a second is paged as usual.
+.TP
+.B \-\-no\-clear
+Leave the last screen of text in the terminal on exit instead of restoring the
+previous screen, like
+.BR "less \-X" .
+.TP
 .B \-\-follow
 Keep the view at the end of the input as it grows (toggle with
 .BR F ).
@@ -60,6 +123,16 @@ Screen position where search matches and line jumps land, from
 (top, the default), with
 .B .5
 in the middle.
+.TP
+.BI \-\-section\-pattern " REGEX"
+Regular expression for the lines that
+.B ]]
+and
+.B [[
+jump between; see
+.BR KEYS .
+The default matches the start of a git commit, a diff file or hunk, and a
+man page heading in capitals.
 .TP
 .BR \-N ", " \-\-line\-numbers
 Show a line number gutter (toggle with
@@ -222,6 +295,28 @@ Search forward / backward.
 .BR n " / " N
 Repeat the search in the same / opposite direction.
 .TP
+.BR ]] " / " [[
+Go to the next / previous section, a line matching
+.BR section\-pattern ,
+placing it at the jump target;
+.IB N ]]
+jumps
+.I N
+sections.
+The default pattern is
+.EX
+^(commit [0-9a\-f]{7,}|diff \-\-git |@@ |[A\-Z][A\-Z0\-9 ()\-]*[A\-Z0\-9)]$)
+.EE
+and, an empty
+.B section\-pattern
+meaning that default, matches the start of a git commit, a diff file or hunk, and a man page
+heading such as NAME or SEE ALSO.
+It is a regular expression matched case-sensitively against the text without
+its styling, as in a search, but the jump leaves the search pattern and its
+highlights alone.
+It stays within the lines a filter shows.
+With no further section the view stays and a message says so.
+.TP
 .B &
 Show only lines matching a pattern; an empty pattern shows every line again.
 See
@@ -346,7 +441,21 @@ and
 go to the first matching line at or after line
 .IR N .
 .PP
-The filter's pattern also becomes the search: its matches are highlighted, and
+A pattern starting with
+.B !
+shows only the lines that do not hold a match, as in
+.BR &!error .
+An inverse filter's pattern does not become the search
+and is not highlighted while typed, so the earlier search stays.
+A
+.B \e!
+at the very start of the pattern matches a literal
+.BR ! ,
+and is not special anywhere else.
+An unfinished last line that is shown because it does not match
+stays shown as it grows, even if the finished line would match.
+.PP
+Except for an inverse filter, the filter's pattern also becomes the search: its matches are highlighted, and
 .B n
 and
 .B N
@@ -363,9 +472,9 @@ without changing a search made since.
 followed by Enter, or
 .BR :nofilter ,
 shows every line again, keeping the line at the jump target in view
-and the filter's pattern as the search.
+and the filter's pattern as the search (an inverse filter leaves the search alone).
 A new filter replaces the previous one.
-Styles do not carry over from a hidden line to the next one shown.
+Styles and hyperlinks do not carry over from a hidden line to the next one shown.
 Filtering is not available with
 .BR "\-\-retention rolling" .
 .SH COMMANDS
@@ -379,7 +488,10 @@ Go to the first or last line.
 .TP
 .BI ":filter " PATTERN
 Show only lines matching
-.IR PATTERN ;
+.IR PATTERN ,
+or with a leading
+.BR ! ,
+only lines that do not match;
 see
 .BR FILTERING .
 .TP
@@ -391,6 +503,37 @@ List the marks with their line numbers and text.
 .TP
 .BI ":delmarks " "x y" "\fR, \fP:delmarks!"
 Delete the named marks, or all of them.
+.TP
+.BI ":w " FILE "\fR, \fP:w! " FILE "\fR, \fP:write " FILE "\fR, \fP:write! " FILE
+Save the input to
+.I FILE
+unchanged, or only the shown lines while a filter is set.
+A leading
+.B ~
+is expanded.
+An existing file is refused unless the command is
+.BR :w! ,
+which replaces it atomically: the input is written to a temporary file
+beside it, which is renamed over it when finished, so a failed or cancelled
+write leaves the old file.
+The old file's mode is kept, and a symbolic link is replaced where it points.
+Owner, group, ACLs and extended attributes are not kept, and
+.B :w!
+needs write permission on the target's directory.
+A hard link to the old file is not kept.
+Every write goes to a hidden temporary file beside the target first, which is
+put in place when finished; only if the process is killed during a write can a
+hidden
+.RI . NAME .glimpse-*
+file stay behind.
+The input file itself is never replaced, and only regular files are written.
+The copy runs in the background, covers the input received when the command
+is run, and reports the lines and bytes written.
+While a filter is set, the write waits for the filter to check that input;
+an unfinished last line of a still-open stream is left out of a filtered write.
+With rolling retention only the retained input is saved, and input dropped
+while writing is reported.
+Quitting during a write asks to quit again, which cancels the write.
 .TP
 .BR :q ", " :quit
 Quit.
@@ -415,15 +558,20 @@ or
 .BI ":set jump\-target=" N
 Change the jump target, from 0 (bottom) to 1 (top).
 .TP
+.BI ":set section\-pattern=" REGEX
+Change the section pattern, the rest of the line, spaces included.
+.TP
 .BI ":set spool\-quota=" BYTES
 Raise the stream storage quota and resume reading.
 .PP
 In the
 .B :
 prompt,
-the first completion of the command or
+the first completion of the command,
 .B set
-option being typed is shown dimmed after the cursor.
+option, or file name after
+.B :w
+being typed is shown dimmed after the cursor.
 .B Tab
 inserts it, and further presses cycle through the other completions
 and back to the typed text;
@@ -459,6 +607,7 @@ Top-level keys are
 .BR chunk\-size ,
 .BR follow ,
 .BR follow\-name ,
+.BR section\-pattern ,
 and
 .B jump\-target
 (a fraction must be written
@@ -556,7 +705,7 @@ an empty array disables it.
 View actions:
 quit, cancel, top, bottom, up, down, page\-up, page\-down, half\-page\-up,
 half\-page\-down, follow, toggle\-status, search\-forward, search\-backward,
-search\-next, search\-previous, command, filter, set\-mark, jump\-to\-mark,
+search\-next, search\-previous, command, filter, set\-mark, jump\-to\-mark, next\-section, previous\-section,
 toggle\-wrap, scroll\-left,
 scroll\-right, toggle\-line\-numbers, toggle\-hex\-colors, toggle\-highlight, edit,
 help.
@@ -600,6 +749,35 @@ as vim saves, is reopened even without
 Each table becomes the action
 .BR run\- \fIN\fP
 in config order; its keys may not be bound to anything else.
+An optional
+.B name
+also runs the command from
+.BI : "NAME args" \fR.
+Each table needs
+.B keys
+or
+.BR name .
+The text after the name, without leading spaces, is in
+.BR $args ;
+it is also split into words like a POSIX shell does, with single quotes,
+double quotes and backslashes, and passed as
+.BR $1 ,
+.BR $2 ,
+and so on.
+An unterminated quote is an error and nothing runs.
+Key-bound runs have an empty
+.BR $args .
+.B $0
+is
+.B glimpse
+for every run; it was
+.B sh
+before.
+A name matches
+.BR [A\-Za\-z_][A\-Za\-z0\-9_\-]* ,
+must be unique, and may not be a built-in command such as
+.BR q ", " w ", " top " or " set .
+Names are completed with Tab and listed in the help.
 For example:
 .RS
 .nf

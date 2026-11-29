@@ -43,11 +43,28 @@ func (a *App) run(ctx context.Context, input io.ReadCloser, name string, screen 
 		a.Document.Close()
 		return fmt.Errorf("initialize terminal: %w", err)
 	}
+	// Deferred before Fini so that it runs after the terminal is restored.
+	var leave string
+	defer func() {
+		if leave == "" {
+			return
+		}
+		out := a.leaveOut
+		if out == nil {
+			out = os.Stdout
+		}
+		_, werr := io.WriteString(out, leave)
+		runErr = errors.Join(runErr, werr)
+	}()
 	defer screen.Fini()
 	screen.EnablePaste()
 	a.truecolor = screen.Colors() >= 1<<24
 	if a.Renderer == nil {
 		a.Renderer = ui.NewTerminal(screen)
+	}
+	var inputInfo os.FileInfo
+	if file, ok := input.(*os.File); ok {
+		inputInfo, _ = file.Stat() // what :w must not replace
 	}
 	finished := make(chan struct{})
 	result := make(chan error, 1)
@@ -68,7 +85,12 @@ func (a *App) run(ctx context.Context, input io.ReadCloser, name string, screen 
 	if err != nil {
 		return err
 	}
+	s.inputInfo = inputInfo
 	defer func() { runErr = errors.Join(runErr, s.close()) }()
+	if a.NoClear {
+		// Runs before s.close and Fini, while the last frame is still shown.
+		defer func() { leave = snapshotScreen(screen, s.layout.Body.Height) }()
+	}
 	tick := time.NewTicker(time.Second / 60)
 	defer tick.Stop()
 
@@ -136,14 +158,21 @@ type viewState struct {
 }
 
 func (v *viewState) reflow(anchor, rows, height int, newData bool) {
+	v.reflowFrom(anchor, rows, height, newData, v.top <= max(0, rows-max(1, v.height)))
+}
+
+// reflowFrom is reflow with full, whether the old viewport had no blank rows,
+// decided by the caller in the old row space: v.top may already be remapped.
+func (v *viewState) reflowFrom(anchor, rows, height int, newData, full bool) {
 	v.top = anchor
 	if v.bottom || (v.follow && newData) {
 		v.top = max(0, rows-max(1, height))
 	}
 	v.bottom = false
 	// Expanding the viewport at EOF must reveal preceding text, not an empty
-	// row. Elsewhere, keep the byte-anchored top row unchanged.
-	if height > v.height {
+	// row. Elsewhere, keep the byte-anchored top row unchanged, including a
+	// jump that left blank rows below short input.
+	if height > v.height && full {
 		v.top = min(v.top, max(0, rows-max(1, height)))
 	}
 	v.height = height

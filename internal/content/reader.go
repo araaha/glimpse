@@ -144,8 +144,9 @@ func (r *Reader) SkipSGR() (Token, bool) {
 // Bytes remains valid only until the next reader operation.
 func (r *Reader) ASCII() (ASCIIRun, bool) { return r.ascii() }
 
-// Reader limits control sequences to 4096 bytes. Malformed or oversized input
-// falls back to visible replacement text; it can never reach the real terminal
+// Reader limits CSI sequences to MaxCSIBytes and string escapes to MaxEscapeBytes.
+// Malformed input and an oversized CSI fall back to visible replacement text, an
+// oversized string to a hidden token; it can never reach the real terminal
 // as an escape. Incomplete UTF-8/escapes wait only while the source is still live.
 type Reader struct {
 	reader         *bufio.Reader
@@ -216,7 +217,7 @@ func (r *Reader) Next() (Token, error) {
 		data, _ := r.reader.Peek(r.reader.Buffered())
 		if n := sgrPrefix(data); n > 0 {
 			if !r.ignoreStyles && n-3 <= 512 {
-				r.style, r.underlineColor = sgrBytes(r.style, r.underlineColor, data[2:n-1])
+				r.style, r.underlineColor = keepLink(r.underlineColor, func(u Color) (Style, Color) { return sgrBytes(r.style, u, data[2:n-1]) })
 			}
 			r.reader.Discard(n)
 			r.offset += int64(n)
@@ -248,6 +249,17 @@ func (r *Reader) Next() (Token, error) {
 	return Token{Rune: ch, Raw: raw, Unprintable: unprintable, Start: start, End: r.offset, Style: r.style, UnderlineColor: r.underlineColor}, nil
 }
 
+// MaxEscapeBytes caps the bytes a string escape (OSC, DCS, APC, PM, SOS)
+// consumes after its introducer; no token is longer than MaxEscapeBytes+2
+// bytes, which bounds how far back a token can reach (see search.validStart).
+// Large enough for long hyperlink URIs. A string over the cap is hidden up to
+// the cap and its remainder is then ordinary input, so it shows as text.
+const MaxEscapeBytes = 16 << 10
+
+// MaxCSIBytes caps the bytes a CSI consumes after its introducer. Other
+// escapes are shorter still (16 bytes of intermediates).
+const MaxCSIBytes = 4096
+
 func (r *Reader) escape(ch rune, start int64) (Token, error) {
 	introducer := byte('[')
 	if ch == 0x1b {
@@ -276,7 +288,7 @@ func (r *Reader) escape(ch rune, start int64) (Token, error) {
 	}
 	if introducer == '[' {
 		var parameters strings.Builder
-		for count := 0; count < 4096; count++ {
+		for count := 0; count < MaxCSIBytes; count++ {
 			b, err := r.reader.ReadByte()
 			if err != nil {
 				return r.incomplete(start, err)
@@ -284,7 +296,7 @@ func (r *Reader) escape(ch rune, start int64) (Token, error) {
 			r.offset++
 			if b >= 0x40 && b <= 0x7e {
 				if !r.ignoreStyles && b == 'm' && parameters.Len() <= 512 {
-					r.style, r.underlineColor = sgr(r.style, r.underlineColor, parameters.String())
+					r.style, r.underlineColor = keepLink(r.underlineColor, func(u Color) (Style, Color) { return sgr(r.style, u, parameters.String()) })
 				}
 				return hidden()
 			}
@@ -300,19 +312,37 @@ func (r *Reader) escape(ch rune, start int64) (Token, error) {
 	if introducer == ']' || introducer == 'P' || introducer == '^' || introducer == '_' || introducer == 'X' {
 		escape := false
 		c1 := false
-		for count := 0; count < 4096; count++ {
+		// Only OSC 8 is kept; track collects its payload and stops at once for
+		// any other string.
+		track := !r.ignoreStyles && introducer == ']'
+		var payload []byte
+		for count := 0; count < MaxEscapeBytes; count++ {
 			b, err := r.reader.ReadByte()
 			if err != nil {
 				return r.incomplete(start, err)
 			}
 			r.offset++
-			if introducer == ']' && b == 7 || escape && b == '\\' || c1 && b == 0x9c {
+			bel := introducer == ']' && b == 7
+			if bel || escape && b == '\\' || c1 && b == 0x9c {
+				if track && len(payload) >= 2 {
+					if !bel {
+						payload = payload[:len(payload)-1] // the ESC or 0xC2 of the terminator
+					}
+					r.setLink(payload[2:])
+				}
 				return hidden()
+			}
+			if track {
+				payload = append(payload, b)
+				if len(payload) == 2 && string(payload) != "8;" {
+					track, payload = false, nil
+				}
 			}
 			escape = b == 0x1b
 			c1 = b == 0xc2
 		}
-		return Token{Rune: utf8.RuneError, Unprintable: true, Start: start, End: r.offset, Style: r.style, UnderlineColor: r.underlineColor}, nil
+		// Over the cap: hidden like any other string, never visible text.
+		return hidden()
 	}
 	if introducer >= 0x20 && introducer <= 0x2f {
 		for range 16 {

@@ -76,6 +76,11 @@ type Options struct {
 	Query     Query
 	ChunkSize int64 // DefaultChunkSize when zero.
 	Workers   int   // One when zero.
+	// NoWrap makes FindParallel report only matches beyond origin in the
+	// search direction, without wrapping around. Backward, it then scans
+	// windows of Workers chunks back from origin and stops at the first one
+	// holding a match, instead of scanning the whole prefix.
+	NoWrap bool
 }
 
 // WalkRange visits matches starting in [start, through], decoding no further

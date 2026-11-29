@@ -19,13 +19,16 @@ import (
 // environment variables, and TOML. Tables with fixed keys reject unknown ones;
 // the plain sections collect them in Unknown, which only --check-config reports.
 type fileConfig struct {
-	CmdHeight  int        `mapstructure:"cmdheight"`
-	ChunkSize  int        `mapstructure:"chunk-size"`
-	Follow     bool       `mapstructure:"follow"`
-	FollowName bool       `mapstructure:"follow-name"`
-	JumpTarget jumpTarget `mapstructure:"jump-target"`
-	Label      string     `mapstructure:"label"`
-	Search     struct {
+	CmdHeight       int        `mapstructure:"cmdheight"`
+	ChunkSize       int        `mapstructure:"chunk-size"`
+	Follow          bool       `mapstructure:"follow"`
+	FollowName      bool       `mapstructure:"follow-name"`
+	QuitIfOneScreen bool       `mapstructure:"quit-if-one-screen"`
+	NoClear         bool       `mapstructure:"no-clear"`
+	JumpTarget      jumpTarget `mapstructure:"jump-target"`
+	Label           string     `mapstructure:"label"`
+	SectionPattern  string     `mapstructure:"section-pattern"`
+	Search          struct {
 		SmartCase      bool           `mapstructure:"smart-case"`
 		IgnoreCase     bool           `mapstructure:"ignore-case"`
 		CaseSensitive  bool           `mapstructure:"case-sensitive"`
@@ -69,6 +72,7 @@ type fileConfig struct {
 	} `mapstructure:"statusline"`
 	Keybinds map[string][]string `mapstructure:"keybinds"`
 	Run      []struct {
+		Name       string   `mapstructure:"name"`
 		Keys       []string `mapstructure:"keys"`
 		Command    string   `mapstructure:"command"`
 		Background bool     `mapstructure:"background"`
@@ -90,7 +94,7 @@ type jumpTarget string
 // flagKeys binds each flag that has a config key to that key.
 var flagKeys = map[string]string{
 	"cmdheight": "cmdheight", "chunk-size": "chunk-size", "follow": "follow",
-	"follow-name": "follow-name", "jump-target": "jump-target", "label": "label",
+	"follow-name": "follow-name", "quit-if-one-screen": "quit-if-one-screen", "no-clear": "no-clear", "jump-target": "jump-target", "label": "label", "section-pattern": "section-pattern",
 	"smart-case": "search.smart-case", "ignore-case": "search.ignore-case",
 	"case-sensitive": "search.case-sensitive", "incremental-search": "search.incremental",
 	"highlight-search": "search.highlight", "regex": "search.regex",

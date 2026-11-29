@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/araaha/glimpse/internal/keybind"
+	"github.com/araaha/glimpse/internal/search"
 )
 
 type commandResult struct {
@@ -18,6 +19,16 @@ type commandResult struct {
 
 	listMarks   bool
 	deleteMarks string // mark names, or "!" for all of them
+
+	write *writeRequest // save the view to a file
+	run   *runRequest   // run a [[run]] command by name
+}
+
+// runRequest is ":NAME args": raw is the text after the name, args its words.
+type runRequest struct {
+	run  RunCommand
+	raw  string
+	args []string
 }
 
 // optionName resolves a boolean :set option or its vim short name, returning
@@ -44,8 +55,11 @@ func (a *App) command(input string) (commandResult, error) {
 	if len(fields) == 0 {
 		return commandResult{}, nil
 	}
+	if request, ok, err := parseWrite(input); ok {
+		return commandResult{write: request}, err
+	}
 	if name, pattern, _ := strings.Cut(strings.TrimLeft(input, " \t"), " "); name == "filter" {
-		if pattern = strings.TrimSpace(pattern); pattern == "" {
+		if pattern = strings.TrimSpace(pattern); pattern == "" || pattern == "!" {
 			return commandResult{}, fmt.Errorf("filter requires a pattern; :nofilter clears it")
 		}
 		return commandResult{filter: true, query: pattern}, nil
@@ -80,6 +94,22 @@ func (a *App) command(input string) (commandResult, error) {
 		}
 		if line, err := strconv.Atoi(fields[0]); err == nil && line > 0 {
 			return commandResult{line: line}, nil
+		}
+	}
+	// The pattern is the rest of the line, so it may contain spaces.
+	if fields[0] == "set" && len(fields) > 1 {
+		rest := strings.TrimLeft(strings.TrimPrefix(strings.TrimLeft(input, " \t"), "set"), " \t")
+		if pattern, ok := strings.CutPrefix(rest, "section-pattern="); ok {
+			// Spaces before the pattern are skipped, but trailing ones are part of it.
+			pattern = strings.TrimRight(strings.TrimLeft(pattern, " \t"), "\r\n")
+			if pattern == "" {
+				return commandResult{}, fmt.Errorf("section-pattern requires a pattern")
+			}
+			if err := (search.Query{Text: pattern}).Validate(); err != nil {
+				return commandResult{}, err
+			}
+			a.SectionPattern = pattern
+			return commandResult{message: "section-pattern=" + pattern}, nil
 		}
 	}
 	if len(fields) == 2 && fields[0] == "set" {
@@ -142,6 +172,22 @@ func (a *App) command(input string) (commandResult, error) {
 			option = "no" + option
 		}
 		return commandResult{message: option}, nil
+	}
+	// Built-in commands were all handled above, so they win over run names.
+	// The name ends at the first space, tab or newline, so other Unicode
+	// whitespace stays part of the word and never matches a name.
+	rest := strings.TrimLeft(input, " \t")
+	end := strings.IndexAny(rest, " \t\n")
+	if end < 0 {
+		end = len(rest)
+	}
+	if run, ok := namedRuns(a.runs)[rest[:end]]; ok {
+		raw := strings.TrimLeft(rest[end:], " \t\n")
+		args, err := splitArgs(raw)
+		if err != nil {
+			return commandResult{}, fmt.Errorf("%s: %w", rest[:end], err)
+		}
+		return commandResult{run: &runRequest{run: run, raw: raw, args: args}}, nil
 	}
 	return commandResult{}, fmt.Errorf("unknown command %q", input)
 }
