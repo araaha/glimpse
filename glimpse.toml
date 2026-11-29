@@ -69,6 +69,11 @@
 # truecolor terminal, detected from COLORTERM or a -direct or -truecolor TERM.
 #hex-colors = false
 
+# Highlight the line at the jump-target row, like vim's cursorline (toggle with
+# t l, or :set cursorline). It is the line $line names, and every row of it
+# when it wraps.
+#current-line = false
+
 # Width of East Asian ambiguous characters: 1 or 2 cells.
 #ambiguous-width = 1
 
@@ -76,6 +81,14 @@
 [display.line-number-style]
 #fg = "bright-black"
 #bg = ""
+
+# Current line colors. The background replaces the text's; text keeps its own
+# colors unless fg is set. Search matches stay visible on top. Text whose own
+# fg is bright-black (such as comments in bat or delta output) is hard to read
+# on the default bg; set fg or a different bg if so.
+[display.current-line-style]
+#fg = ""
+#bg = "bright-black"
 
 # How unprintable characters are shown: one character, one cell wide (default
 # U+FFFD), in the text's colors unless set.
@@ -191,6 +204,7 @@
 #toggle-line-numbers = ["#"]
 #toggle-hex-colors = ["R"]
 #toggle-highlight = ["t", "s"]
+#toggle-current-line = ["t", "l"]
 #search-forward = ["/"]
 #search-backward = ["?"]
 #search-next = ["n"]

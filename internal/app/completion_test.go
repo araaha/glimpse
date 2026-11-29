@@ -22,7 +22,7 @@ func TestCommandCompletions(t *testing.T) {
 		{"set h", 5, 4, []string{"hex-colors", "hlsearch"}},
 		{"set  j", 6, 5, []string{"jump-target="}},
 		{"set now", 7, 4, []string{"nowrap"}},
-		{"set n", 5, 4, []string{"nohex-colors", "nohlsearch", "noignorecase", "noincsearch", "nomagic", "nonumber", "nosmartcase", "nowrap", "number"}},
+		{"set n", 5, 4, []string{"nocursorline", "nohex-colors", "nohlsearch", "noignorecase", "noincsearch", "nomagic", "nonumber", "nosmartcase", "nowrap", "number"}},
 		{"set nu", 6, 4, []string{"number"}},
 		{"set noj", 7, 4, nil},
 		{"set wrap x", 10, 9, nil},
@@ -38,7 +38,7 @@ func TestCommandCompletions(t *testing.T) {
 			t.Errorf("%q at %d: start %d %q; want %d %q", tt.text, tt.cursor, start, got, tt.start, tt.want)
 		}
 	}
-	if setOptions[0] != "hex-colors" {
+	if setOptions[0] != "cursorline" {
 		t.Fatal("no- candidates modified the option table")
 	}
 }
@@ -113,7 +113,7 @@ func TestPromptGhost(t *testing.T) {
 	}{
 		{"set hl", 6, true, "search"},
 		{"se", 2, true, "t"},
-		{"set n", 5, true, "ohex-colors"},
+		{"set n", 5, true, "ocursorline"},
 		{"set wrap", 8, true, ""},
 		{"", 0, true, ""},
 		{"set ", 4, true, ""},

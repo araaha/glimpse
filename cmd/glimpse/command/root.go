@@ -143,6 +143,7 @@ func newRoot(run runner, checkTerminal func(io.Writer) error) *cobra.Command {
 	root.Flags().Int("ambiguous-width", 1, "East Asian ambiguous character width: 1 or 2 cells")
 	root.Flags().BoolP("line-numbers", "N", false, "show a line number gutter")
 	root.Flags().Bool("hex-colors", false, "color #RRGGBB codes with their own color in truecolor terminals")
+	root.Flags().Bool("current-line", false, "highlight the line at the jump-target row")
 	root.Flags().Bool("wrap", true, "wrap long lines")
 	root.Flags().StringP("jump-target", "j", "1", "screen position for search matches and line jumps, from 0 (bottom) to 1 (top); .5 is the middle")
 	root.Flags().String("section-pattern", app.DefaultSectionPattern, "regular expression for the lines ]] and [[ jump between")
@@ -224,7 +225,7 @@ func readOptions(config *viper.Viper, cmd *cobra.Command) (app.Options, error) {
 	}
 	options := app.Options{
 		CmdHeight: ui.CmdHeight(cfg.CmdHeight), ChunkSize: cfg.ChunkSize, NoClear: cfg.NoClear, QuitIfOneScreen: cfg.QuitIfOneScreen, Follow: cfg.Follow, FollowName: cfg.FollowName, Label: cfg.Label, SectionPattern: cfg.SectionPattern,
-		AmbiguousWidth: cfg.Display.AmbiguousWidth, NoWrap: !cfg.Display.Wrap, LineNumbers: cfg.Display.LineNumbers, HexColors: cfg.Display.HexColors,
+		AmbiguousWidth: cfg.Display.AmbiguousWidth, NoWrap: !cfg.Display.Wrap, LineNumbers: cfg.Display.LineNumbers, HexColors: cfg.Display.HexColors, CurrentLine: cfg.Display.CurrentLine,
 		IncrementalSearch: cfg.Search.Incremental, NoSearchHighlight: !cfg.Search.Highlight, Literal: !cfg.Search.Regex,
 		MetadataBudget: cfg.Storage.MetadataBudget, MetadataQuota: cfg.Storage.MetadataQuota,
 		Keybinds: cfg.Keybinds,

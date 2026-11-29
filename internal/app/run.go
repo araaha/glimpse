@@ -89,7 +89,16 @@ func (a *App) run(ctx context.Context, input io.ReadCloser, name string, screen 
 	defer func() { runErr = errors.Join(runErr, s.close()) }()
 	if a.NoClear {
 		// Runs before s.close and Fini, while the last frame is still shown.
-		defer func() { leave = snapshotScreen(screen, s.layout.Body.Height) }()
+		defer func() {
+			if s.lastFrame != nil && s.lastFrame.CurrentLine != nil {
+				// Repaint the last frame without the highlight, which is not
+				// part of the text.
+				frame := *s.lastFrame
+				frame.CurrentLine = nil
+				_ = s.Renderer.Render(frame)
+			}
+			leave = snapshotScreen(screen, s.layout.Body.Height)
+		}()
 	}
 	tick := time.NewTicker(time.Second / 60)
 	defer tick.Stop()

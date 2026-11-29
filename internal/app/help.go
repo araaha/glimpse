@@ -78,7 +78,7 @@ func helpLines(view, prompt *keybind.Matcher, runs map[keybind.Action]RunCommand
 		{":q  :quit", "quit"},
 		{":set OPTION", "enable ignorecase (ic), smartcase (scs),"},
 		{":set noOPTION", "  incsearch (is), hlsearch (hls), magic,"},
-		{"", "  wrap, number (nu), or hex-colors"},
+		{"", "  wrap, number (nu), cursorline (cul), or hex-colors"},
 		{"Tab  Shift-Tab", "complete a : command, as in vim"},
 		{":set jump-target=N", "place jumps from 0 (bottom) to 1 (top); .5 is the middle"},
 		{":set section-pattern=RE", "change the lines ]] and [[ jump between"},

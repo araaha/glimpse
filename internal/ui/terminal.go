@@ -55,6 +55,31 @@ func (t *Terminal) Render(frame Frame) error {
 			}
 		}
 	}
+	fg, bg := frame.CurrentLineStyle.GetForeground(), frame.CurrentLineStyle.GetBackground()
+	for y, marked := range frame.CurrentLine {
+		if !marked || y >= frame.Layout.Body.Height {
+			continue
+		}
+		for x := 0; x < frame.Layout.Body.Width; {
+			text, style, width := t.screen.Get(x, y)
+			if x < gutter {
+				// The gutter's own bright-black text would vanish on a
+				// bright-black background, so it takes the configured text
+				// color, or else the terminal's default.
+				style = style.Foreground(color.Default)
+			}
+			if fg.Valid() {
+				style = style.Foreground(fg)
+			}
+			if bg.Valid() {
+				style = style.Background(bg)
+			}
+			if width > 0 {
+				t.screen.Put(x, y, text, style)
+			}
+			x += max(1, width)
+		}
+	}
 	for _, code := range frame.HexColors {
 		if code.Row < 0 || code.Row >= frame.Layout.Body.Height {
 			continue

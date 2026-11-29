@@ -43,3 +43,25 @@ func TestCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestSetCursorline(t *testing.T) {
+	a, _ := New(Options{})
+	if a.CurrentLine {
+		t.Fatal("current line on by default")
+	}
+	for _, tt := range []struct {
+		input   string
+		want    bool
+		message string
+	}{{"set cursorline", true, "cursorline"}, {"set nocursorline", false, "nocursorline"}, {"set cul", true, "cursorline"}, {"set nocul", false, "nocursorline"}} {
+		got, err := a.command(tt.input)
+		if err != nil || a.CurrentLine != tt.want {
+			t.Fatalf("%q: %+v, %v, CurrentLine %v", tt.input, got, err, a.CurrentLine)
+		}
+	}
+	for _, input := range []string{"set cursorline=1", "set nocursorline=1"} {
+		if _, err := a.command(input); err == nil {
+			t.Fatalf("accepted %q", input)
+		}
+	}
+}

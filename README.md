@@ -263,6 +263,7 @@ For man pages, the statusline shows the page name, taken from `$MAN_PN`.
 | <kbd>#</kbd> | Toggle line numbers |
 | <kbd>R</kbd> | Toggle coloring `#RRGGBB` codes in their own color |
 | <kbd>t</kbd> <kbd>s</kbd> | Toggle highlighting search matches |
+| <kbd>t</kbd> <kbd>l</kbd> | Toggle highlighting the current line (the line at the jump target, which `$line` names) |
 | <kbd>v</kbd> | Edit the file in `$VISUAL` or `$EDITOR` at the current line |
 | <kbd>=</kbd> | Toggle the statusline (with `--cmdheight` -1 or -2) |
 | <kbd>g</kbd> <kbd>?</kbd> | Show all bindings |
@@ -356,7 +357,7 @@ filter's pattern as the search (an inverse filter leaves the search alone).
 | `:top`, `:bottom` | Go to the first or last line |
 | `:filter PATTERN`, `:filter !PATTERN`, `:nofilter` | Show only matching lines, only lines that do not match, or every line again |
 | `:marks`, `:delmarks a b`, `:delmarks!` | List marks, or delete some or all |
-| `:set OPTION`, `:set noOPTION` | Change an option, with vim's names: `ignorecase`, `smartcase`, `incsearch`, `hlsearch`, `magic`, `wrap`, `number`, `hex-colors` |
+| `:set OPTION`, `:set noOPTION` | Change an option, with vim's names: `ignorecase`, `smartcase`, `incsearch`, `hlsearch`, `magic`, `wrap`, `number`, `cursorline` (`cul`), `hex-colors` |
 | `:set jump-target=N` | Change where jumps land: `0` bottom, `0.5` middle, `1` top |
 | `:set section-pattern=REGEX` | Change the lines that `]]` and `[[` jump between |
 | `:set spool-quota=BYTES` | Raise the stream storage quota and resume reading |
@@ -403,6 +404,7 @@ jump-target = 0.5
 
 [display]
 line-numbers = true
+current-line = true
 
 [search]
 smart-case = true

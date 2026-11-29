@@ -79,6 +79,7 @@ type session struct {
 	write       *writeJob // the running :w, if any
 	writeStatus string    // its progress, shown when no message is
 	inputInfo   os.FileInfo
+	lastFrame   *ui.Frame // the last frame rendered, repainted without the highlight on exit
 }
 
 // bodyCache keeps the last painted rows, reused while G or a reflow waits
@@ -90,6 +91,7 @@ type bodyCache struct {
 	gutterWidth int
 	hexColors   []ui.HexColor
 	highlights  []ui.Highlight
+	currentLine []bool
 	topLine     int
 	layout      ui.Layout
 	offset      int64
@@ -185,8 +187,36 @@ func (s *session) revealColumn(offset int64) {
 // commands, so a search or :N jump sets it to the line it lands on, and the
 // line a reload returns to.
 func (s *session) targetLine() int {
+	return max(1, s.realLine(s.targetViewLine()))
+}
+
+// targetViewLine is the line, counted in the view, at the jump-target row. Past
+// the end of the text the row is clamped to the last one.
+func (s *session) targetViewLine() int {
 	row := min(s.view.top+s.JumpTarget.Row(s.layout.Body.Height), s.text.RowCount()-1)
-	return max(1, s.realLine(s.text.LogicalLineAt(s.text.Offset(max(0, row)))))
+	return s.text.LogicalLineAt(s.text.Offset(max(0, row)))
+}
+
+// currentLineRows marks the body rows of the line targetLine reports, drawn
+// as the current line. With nothing to show it returns nil.
+func (s *session) currentLineRows(rows int) []bool {
+	if !s.CurrentLine || rows == 0 || s.text.RowCount() == 0 {
+		return nil
+	}
+	line, marked := s.targetViewLine(), make([]bool, rows)
+	found := false
+	for row := range marked {
+		if s.view.top+row >= s.text.RowCount() {
+			break
+		}
+		if s.text.LogicalLineAt(s.text.Offset(s.view.top+row)) == line {
+			marked[row], found = true, true
+		}
+	}
+	if !found {
+		return nil
+	}
+	return marked
 }
 
 // reload starts over with a fresh index when the watched file was truncated
@@ -476,18 +506,24 @@ func (s *session) draw(length int64) error {
 	}
 	if frozen {
 		frame.Gutter, frame.GutterWidth, frame.GutterStyle = s.body.gutter, s.body.gutterWidth, s.LineNumberStyle
+		frame.CurrentLineStyle = s.CurrentLineStyle
 		frame.HexColors, frame.Highlights = s.body.hexColors, s.body.highlights
+		frame.CurrentLine = s.body.currentLine
 	} else {
 		s.decorate(&frame, key.query)
+	}
+	if !s.CurrentLine {
+		frame.CurrentLine = nil
 	}
 	s.showPrompt(&frame)
 	if err := s.Renderer.Render(frame); err != nil {
 		return err
 	}
+	s.lastFrame = &frame
 	if !frozen {
 		s.body = bodyCache{
 			lines: lines, styled: styled, gutter: frame.Gutter, gutterWidth: frame.GutterWidth,
-			hexColors: frame.HexColors, highlights: frame.Highlights, topLine: state.TopLine,
+			hexColors: frame.HexColors, highlights: frame.Highlights, currentLine: frame.CurrentLine, topLine: state.TopLine,
 			layout: s.layout, offset: top, base: discarded, left: s.left,
 		}
 	}
@@ -578,6 +614,7 @@ func (s *session) decorate(frame *ui.Frame, query search.Query) {
 			}
 		}
 	}
+	frame.CurrentLine, frame.CurrentLineStyle = s.currentLineRows(len(frame.Lines)), s.CurrentLineStyle
 	if s.HexColors && s.truecolor {
 		frame.HexColors = s.text.HexColors(frame.Lines, s.view.top)
 	}

@@ -138,6 +138,14 @@ man page heading in capitals.
 Show a line number gutter (toggle with
 .BR # ).
 .TP
+.B \-\-current\-line
+Highlight the line at the jump-target row, like vim's cursorline, across every
+row of a wrapped line (toggle with
+.BR "t l" ).
+It is the line
+.B $line
+names.
+.TP
 .B \-\-hex\-colors
 Color each
 .BI # RRGGBB
@@ -366,6 +374,12 @@ codes.
 Toggle highlighting search and filter matches, like
 .BR ":set hlsearch" .
 .TP
+.B tl
+Toggle highlighting the current line, the line
+.B $line
+names, like
+.BR ":set cursorline" .
+.TP
 .B v
 Edit the file in
 .B $VISUAL
@@ -552,6 +566,7 @@ matches case exactly),
 searches literally),
 .BR wrap ,
 .BR number " (" nu ),
+.BR cursorline " (" cul ),
 or
 .BR hex\-colors .
 .TP
@@ -621,10 +636,15 @@ Tables:
 .BR wrap ,
 .BR line\-numbers ,
 .BR hex\-colors ,
+.BR current\-line ,
 .BR ambiguous\-width ;
 .B [display.line\-number\-style]
 .BR fg ,
 .BR bg ;
+.B [display.current\-line\-style]
+.BR fg ,
+.BR bg
+(default bright-black) ;
 .B [display.unprintable]
 .B char
 (one cell wide; default U+FFFD),
@@ -707,7 +727,7 @@ quit, cancel, top, bottom, up, down, page\-up, page\-down, half\-page\-up,
 half\-page\-down, follow, toggle\-status, search\-forward, search\-backward,
 search\-next, search\-previous, command, filter, set\-mark, jump\-to\-mark, next\-section, previous\-section,
 toggle\-wrap, scroll\-left,
-scroll\-right, toggle\-line\-numbers, toggle\-hex\-colors, toggle\-highlight, edit,
+scroll\-right, toggle\-line\-numbers, toggle\-hex\-colors, toggle\-highlight, toggle\-current\-line, edit,
 help.
 Prompt actions:
 search\-accept, search\-cancel, search\-left, search\-right, search\-start,

@@ -39,12 +39,14 @@ type fileConfig struct {
 		Unknown        map[string]any `mapstructure:",remain"`
 	} `mapstructure:"search"`
 	Display struct {
-		AmbiguousWidth  int       `mapstructure:"ambiguous-width"`
-		Wrap            bool      `mapstructure:"wrap"`
-		LineNumbers     bool      `mapstructure:"line-numbers"`
-		HexColors       bool      `mapstructure:"hex-colors"`
-		LineNumberStyle ui.Colors `mapstructure:"line-number-style"`
-		Unprintable     struct {
+		AmbiguousWidth   int       `mapstructure:"ambiguous-width"`
+		Wrap             bool      `mapstructure:"wrap"`
+		LineNumbers      bool      `mapstructure:"line-numbers"`
+		HexColors        bool      `mapstructure:"hex-colors"`
+		LineNumberStyle  ui.Colors `mapstructure:"line-number-style"`
+		CurrentLine      bool      `mapstructure:"current-line"`
+		CurrentLineStyle ui.Colors `mapstructure:"current-line-style"`
+		Unprintable      struct {
 			Char string `mapstructure:"char"`
 			FG   string `mapstructure:"fg"`
 			BG   string `mapstructure:"bg"`
@@ -102,7 +104,7 @@ var flagKeys = map[string]string{
 	"metadata-budget": "storage.metadata-budget", "metadata-quota": "storage.metadata-quota",
 	"retention": "storage.retention", "spool-dir": "storage.spool-dir",
 	"ambiguous-width": "display.ambiguous-width", "wrap": "display.wrap",
-	"line-numbers": "display.line-numbers", "hex-colors": "display.hex-colors",
+	"line-numbers": "display.line-numbers", "hex-colors": "display.hex-colors", "current-line": "display.current-line",
 }
 
 // decodeConfig unmarshals the merged configuration. Types are strict, except

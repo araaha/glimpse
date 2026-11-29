@@ -40,6 +40,23 @@ func TestAppearanceConfiguration(t *testing.T) {
 				t.Fatal("configured highlight colors lost")
 			}
 		}},
+		{name: "current line style defaults", check: func(t *testing.T, a *app.App) {
+			if a.CurrentLine || a.CurrentLineStyle.GetBackground() != color.PaletteColor(8) || a.CurrentLineStyle.GetForeground().Valid() {
+				t.Fatalf("current line defaults: %v %v", a.CurrentLine, a.CurrentLineStyle)
+			}
+		}},
+		{name: "current line style", config: "[display]\ncurrent-line = true\n[display.current-line-style]\nfg = '#010203'\nbg = '#040506'\n", check: func(t *testing.T, a *app.App) {
+			if !a.CurrentLine || a.CurrentLineStyle.GetForeground() != color.NewHexColor(0x010203) || a.CurrentLineStyle.GetBackground() != color.NewHexColor(0x040506) {
+				t.Fatal("configured current line colors lost")
+			}
+		}},
+		{name: "current line style environment", config: "[display.current-line-style]\nbg = '#040506'\n", env: map[string]string{"GLIMPSE_DISPLAY_CURRENT_LINE_STYLE_BG": "#aabbcc"}, check: func(t *testing.T, a *app.App) {
+			if a.CurrentLineStyle.GetBackground() != color.NewHexColor(0xaabbcc) {
+				t.Fatal("environment did not override the current line background")
+			}
+		}},
+		{name: "invalid current line color", config: "[display.current-line-style]\nbg = 'nope'\n", wantErr: "current line"},
+		{name: "unknown current line style key", config: "[display.current-line-style]\nbold = true\n", wantErr: "'display.current-line-style' has invalid keys: bold"},
 		{name: "empty sides", config: "[statusline]\nleft = []\nright = []\n", check: func(t *testing.T, a *app.App) {
 			if a.Statusline.Has(ui.StatusMode) || a.Statusline.Has(ui.StatusLineNumbers) {
 				t.Fatal("empty arrays restored defaults")
@@ -98,7 +115,7 @@ func TestAppearanceConfiguration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("XDG_CONFIG_HOME", dir)
-			for _, key := range []string{"GLIMPSE_STATUSLINE_LEFT", "GLIMPSE_STATUSLINE_RIGHT", "GLIMPSE_STATUSLINE_STYLES_MODE_BG", "GLIMPSE_STATUSLINE_STYLES_FILENAME_FG", "GLIMPSE_SEARCH_HIGHLIGHT_STYLE_BG", "GLIMPSE_SEARCH_HIGHLIGHT_STYLE_FG"} {
+			for _, key := range []string{"GLIMPSE_STATUSLINE_LEFT", "GLIMPSE_STATUSLINE_RIGHT", "GLIMPSE_STATUSLINE_STYLES_MODE_BG", "GLIMPSE_STATUSLINE_STYLES_FILENAME_FG", "GLIMPSE_SEARCH_HIGHLIGHT_STYLE_BG", "GLIMPSE_SEARCH_HIGHLIGHT_STYLE_FG", "GLIMPSE_DISPLAY_CURRENT_LINE_STYLE_BG", "GLIMPSE_DISPLAY_CURRENT_LINE_STYLE_FG"} {
 				t.Setenv(key, "")
 			}
 			for key, value := range tt.env {

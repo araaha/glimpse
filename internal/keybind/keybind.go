@@ -41,6 +41,7 @@ const (
 	ToggleLineNumbers  Action = "toggle-line-numbers"
 	ToggleHexColors    Action = "toggle-hex-colors"
 	ToggleHighlight    Action = "toggle-highlight"
+	ToggleCurrentLine  Action = "toggle-current-line"
 	Edit               Action = "edit"
 	Help               Action = "help"
 	Insert             Action = "insert"
@@ -115,6 +116,7 @@ func Defaults() []Binding {
 		{ToggleLineNumbers, []Key{"#"}},
 		{ToggleHexColors, []Key{"R"}},
 		{ToggleHighlight, []Key{"t", "s"}},
+		{ToggleCurrentLine, []Key{"t", "l"}},
 		{Edit, []Key{"v"}},
 		{Help, []Key{"g", "?"}},
 	}
@@ -329,6 +331,7 @@ var Descriptions = map[Action]string{
 	ToggleLineNumbers:  "toggle line numbers",
 	ToggleHexColors:    "toggle coloring #RRGGBB codes",
 	ToggleHighlight:    "toggle highlighting search matches",
+	ToggleCurrentLine:  "toggle highlighting the current line",
 	Edit:               "edit the file at $line in $VISUAL or $EDITOR",
 	Help:               "toggle this help",
 	SearchCancel:       "cancel the prompt",
