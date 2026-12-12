@@ -49,7 +49,7 @@ func numberedFile(t *testing.T, name string, n int) (string, *os.File) {
 
 func TestRunCommandLineFollowsJumpTarget(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
-	run := []RunCommand{{Keys: []string{"s", "h"}, Command: `printf '%s %s' "$line" "$file" > ` + out}}
+	run := []RunCommand{{Keys: []string{"sh"}, Command: `printf '%s %s' "$line" "$file" > ` + out}}
 	for _, tt := range []struct {
 		name      string
 		target    JumpTarget
@@ -99,12 +99,26 @@ func TestRunCommandFileIsNeverShellSyntax(t *testing.T) {
 	viewer.expectExit(t)
 }
 
+func TestRunCommandWithSeveralSequences(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	path, file := numberedFile(t, "several.txt", 3)
+	run := []RunCommand{{Keys: []string{"sa", "<C-a>"}, Command: `printf x >> ` + out, Background: true}}
+	viewer := startReaderViewer(t, Options{Run: run}, file, path, 20, 4, false)
+	viewer.press("s", "a")
+	waitFile(t, out, "x")
+	viewer.press("<C-a>")
+	waitFile(t, out, "xx")
+	viewer.press("q")
+	viewer.expectExit(t)
+}
+
 func TestRunCommandsBackgroundAndFailures(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
 	path, file := numberedFile(t, "lines.txt", 5)
 	viewer := startReaderViewer(t, Options{CmdHeight: ui.CmdHeightWithSearch, Run: []RunCommand{
-		{Keys: []string{"s", "b"}, Command: `sleep .1; printf %s "$line" > ` + out, Background: true},
-		{Keys: []string{"s", "f"}, Command: "exit 3"},
+		{Keys: []string{"sb"}, Command: `sleep .1; printf %s "$line" > ` + out, Background: true},
+		{Keys: []string{"sf"}, Command: "exit 3"},
 		{Keys: []string{"<C-a>"}, Command: "exit 4", Background: true},
 	}}, file, path, 20, 4, false)
 	viewer.press("s", "b")
@@ -150,6 +164,8 @@ func TestRunBindingsValidation(t *testing.T) {
 		{[]RunCommand{{Keys: []string{"S"}, Command: "true"}, {Keys: []string{"<bad"}, Command: "true"}}, "run-2: invalid key"},
 		{[]RunCommand{{Keys: []string{"v"}, Command: "true"}}, "bound to both edit and run-1"},
 		{[]RunCommand{{Keys: []string{"S"}, Command: "a"}, {Keys: []string{"S"}, Command: "b"}}, "bound to both run-1 and run-2"},
+		{[]RunCommand{{Keys: []string{"s", "s"}, Command: "a"}}, `run-1: "s" is listed twice`},
+		{[]RunCommand{{Keys: []string{"S", "x"}, Command: "a"}, {Keys: []string{"x"}, Command: "b"}}, "bound to both run-1 and run-2"},
 	} {
 		if _, err := New(Options{Run: tt.runs}); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%+v: error %v, want %q", tt.runs, err, tt.want)
@@ -236,8 +252,8 @@ func TestNamedRunCommand(t *testing.T) {
 	path, file := numberedFile(t, "my notes.txt", 5)
 	viewer := startReaderViewer(t, Options{CmdHeight: ui.CmdHeightWithSearch, Run: []RunCommand{
 		{Name: "dump", Command: `printf '%s|%s|%s|%s|%s|' "$line" "$args" "$#" "$1" "$2" > ` + out},
-		{Name: "bg", Keys: []string{"s", "b"}, Command: `sleep .1; printf '%s' "$args" > ` + out, Background: true},
-		{Name: "fail", Keys: []string{"s", "f"}, Command: "exit 3"},
+		{Name: "bg", Keys: []string{"sb"}, Command: `sleep .1; printf '%s' "$args" > ` + out, Background: true},
+		{Name: "fail", Keys: []string{"sf"}, Command: "exit 3"},
 		{Name: "bgfail", Command: "exit 4", Background: true},
 	}}, file, path, 40, 4, false)
 	viewer.press(":")

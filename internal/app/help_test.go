@@ -56,10 +56,10 @@ func TestRunHelpScreen(t *testing.T) {
 
 func TestHelpListsRunCommands(t *testing.T) {
 	a, err := New(Options{Run: []RunCommand{
-		{Keys: []string{"s", "h"}, Command: `nvim +$line "$file"`},
-		{Keys: []string{"<C-y>"}, Command: "wl-copy", Background: true},
+		{Keys: []string{"sh"}, Command: `nvim +$line "$file"`},
+		{Keys: []string{"<C-y>", "sy"}, Command: "wl-copy", Background: true},
 		{Name: "tidy", Command: "fmt"},
-		{Name: "both", Keys: []string{"s", "b"}, Command: "x"},
+		{Name: "both", Keys: []string{"sb"}, Command: "x"},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,10 @@ func TestHelpListsRunCommands(t *testing.T) {
 		rows = append(rows, strings.Join(strings.Fields(line), " "))
 	}
 	text := strings.Join(rows, "\n")
-	for _, want := range []string{"Run commands ($line $file; :NAME sets $args $1..)", `sh nvim +$line "$file"`, "<C-y> wl-copy (background)", "v edit the file", ":tidy fmt", "sb :both x"} {
+	if n := strings.Count(text, "wl-copy"); n != 1 {
+		t.Errorf("a run with two sequences has %d help rows, want 1:\n%s", n, text)
+	}
+	for _, want := range []string{"Run commands ($line $file; :NAME sets $args $1..)", `sh nvim +$line "$file"`, "<C-y> sy wl-copy (background)", "v edit the file", ":tidy fmt", "sb :both x"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("help lacks %q:\n%s", want, text)
 		}

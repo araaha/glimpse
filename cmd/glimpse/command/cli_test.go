@@ -99,7 +99,7 @@ func TestCheckConfig(t *testing.T) {
 	for config, want := range map[string]string{
 		"cmdheigth = 1\n[search]\nsmart_case = true\n": "unknown option(s): cmdheigth, search.smart_case",
 		"cmdheight = 5\n":                     "cmdheight must be",
-		"[keybinds]\ntop = ['gg']\n":          "invalid key",
+		"[keybinds]\ntop = ['<gg>']\n":        "invalid key",
 		"section-pattern = '('\n":             "section-pattern: invalid pattern",
 		"[display.unprintable]\nchar = '界'\n": "one cell wide",
 	} {

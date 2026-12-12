@@ -179,77 +179,77 @@
 #help = { bg = "magenta" }
 #filter = { bg = "cyan" }
 
-# Each action takes ONE key sequence, which replaces all of its default keys;
-# an empty list disables the action. Keys are written as in vim: <C-f>, <S-Tab>,
-# <M-b>, <Esc>, <Enter>, <Space> or " ". The defaults are listed below; where an
-# action has several, they are alternatives that a setting would replace.
-# glimpse reports unknown actions, invalid keys and sequences bound twice.
-# Press g? in glimpse to see the bindings in effect.
+# Each action takes a list of key sequences, which replaces all of its default
+# keys; an empty list disables the action. Each entry is one whole sequence,
+# with keys written as in vim: "gg", "zq", "<C-f>", "<S-Tab>", "<M-b>x", "<Esc>",
+# "<Enter>", "<Space>" or " ", and "<lt>" for a literal <. The defaults are
+# listed below in full. glimpse reports unknown actions, invalid keys and
+# sequences bound twice. Press g? in glimpse to see the bindings in effect.
 [keybinds]
-#quit = ["q"]                       # also z q, <C-c>
+#quit = ["q", "zq", "<C-c>"]
 #cancel = ["<Esc>"]
-#top = ["g", "g"]                   # also <Home>
-#bottom = ["G"]                     # also <End>; a count N goes to line N
-#up = ["k"]                         # also <Up>
-#down = ["j"]                       # also <Down>
-#page-up = ["<C-b>"]                # also <PageUp>
-#page-down = ["<C-f>"]              # also <PageDown>, " "
+#top = ["gg", "<Home>"]
+#bottom = ["G", "<End>"]                       # a count N goes to line N
+#up = ["k", "<Up>"]
+#down = ["j", "<Down>"]
+#page-up = ["<C-b>", "<PageUp>"]
+#page-down = ["<C-f>", "<PageDown>", "<Space>"]
 #half-page-up = ["<C-u>"]
 #half-page-down = ["<C-d>"]
-#scroll-left = ["h"]                # also <Left>
-#scroll-right = ["l"]               # also <Right>
+#scroll-left = ["h", "<Left>"]
+#scroll-right = ["l", "<Right>"]
 #follow = ["F"]
 #toggle-status = ["="]
 #toggle-wrap = ["w"]
 #toggle-line-numbers = ["#"]
 #toggle-hex-colors = ["R"]
-#toggle-highlight = ["t", "s"]
-#toggle-current-line = ["t", "l"]
+#toggle-highlight = ["ts"]
+#toggle-current-line = ["tl"]
 #search-forward = ["/"]
 #search-backward = ["?"]
 #search-next = ["n"]
 #search-previous = ["N"]
 #command = [":"]
 #filter = ["&"]
-#set-mark = ["m"]                   # then the mark's letter
-#jump-to-mark = ["'"]               # then the mark's letter, or ' to go back
-#next-section = ["]", "]"]          # a count jumps that many sections
-#previous-section = ["[", "["]
+#set-mark = ["m"]                              # then the mark's letter
+#jump-to-mark = ["'"]                          # then the mark's letter, or ' to go back
+#next-section = ["]]"]                         # a count jumps that many sections
+#previous-section = ["[["]
 #edit = ["v"]
-#help = ["g", "?"]
+#help = ["g?"]
 
 # In the search, filter and : prompts:
-#search-accept = ["<Enter>"]                    # also <C-j>
-#search-cancel = ["<Esc>"]                      # also <C-c>, <C-g>
-#search-left = ["<Left>"]                       # also <C-b>
-#search-right = ["<Right>"]                     # also <C-f>
-#search-start = ["<Home>"]                      # also <C-a>
-#search-end = ["<End>"]                         # also <C-e>
-#search-word-left = ["<M-b>"]                   # also <C-Left>
-#search-word-right = ["<M-f>"]                  # also <C-Right>
-#search-backspace = ["<Backspace>"]             # also <C-h>
-#search-delete = ["<Delete>"]                   # also <C-d>
-#search-delete-word-backward = ["<C-w>"]        # also <M-Backspace>
+#search-accept = ["<Enter>", "<C-j>"]
+#search-cancel = ["<Esc>", "<C-c>", "<C-g>"]
+#search-left = ["<Left>", "<C-b>"]
+#search-right = ["<Right>", "<C-f>"]
+#search-start = ["<Home>", "<C-a>"]
+#search-end = ["<End>", "<C-e>"]
+#search-word-left = ["<M-b>", "<C-Left>"]
+#search-word-right = ["<M-f>", "<C-Right>"]
+#search-backspace = ["<Backspace>", "<C-h>"]
+#search-delete = ["<Delete>", "<C-d>"]
+#search-delete-word-backward = ["<C-w>", "<M-Backspace>"]
 #search-delete-word-forward = ["<M-d>"]
 #search-clear-before = ["<C-u>"]
 #search-clear-after = ["<C-k>"]
-#search-history-previous = ["<Up>"]             # also <C-p>
-#search-history-next = ["<Down>"]               # also <C-n>
+#search-history-previous = ["<Up>", "<C-p>"]
+#search-history-next = ["<Down>", "<C-n>"]
 #search-complete = ["<Tab>"]
 #search-complete-previous = ["<S-Tab>"]
 
-# Bind a key sequence to a shell command, run with sh -c. It takes over the
+# Bind key sequences to a shell command, run with sh -c. It takes over the
 # terminal until it exits, or runs detached with no input or output when
 # background = true. Its environment has $file, the file's absolute path
 # (empty for standard input), and $line, the line at the jump target. Quote
 # "$file" as in any shell script. The keys may not be bound to anything else.
 # There are none by default; for example:
 #[[run]]
-#keys = ["s", "h"]
+#keys = ["sh"]
 #command = 'nvim +$line "$file"'
 #
 #[[run]]
-#keys = ["s", "y"]
+#keys = ["sy", "<C-y>"]
 #command = 'printf %s "$line" | wl-copy'
 #background = true
 #

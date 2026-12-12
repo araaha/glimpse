@@ -428,25 +428,36 @@ and colors.
 ### Key bindings
 
 > [!IMPORTANT]
-> Each entry under `[keybinds]` is **one key sequence**, and it replaces all of
-> that action's default keys.
+> Each action takes a list of key sequences, and the list replaces all of that
+> action's default keys. Each entry is a **whole sequence**: `"gg"`, not
+> `"g", "g"`.
 
 An empty array unbinds the action:
 
 ```toml
 [keybinds]
-top = ["g", "g"]
-quit = ["q"]         # zq and Ctrl-C no longer quit
+top = ["gg", "<Home>", "K"]
+quit = ["q", "<C-w>"]  # zq and Ctrl-C no longer quit
 toggle-status = []
 ```
 
-Keys are written as in vim, for example `<C-f>` or `<S-Tab>`. Unknown actions,
-invalid keys and two actions bound to the same sequence are reported at
-startup.
+Keys are written as in vim, for example `zq`, `<C-f>`, `<S-Tab>` or `<M-b>x`;
+write `<lt>` for a literal `<` inside a sequence. Unknown actions, invalid keys,
+a sequence listed twice and two actions bound to the same sequence are reported
+at startup. The reference [`glimpse.toml`](glimpse.toml) lists every action's
+defaults.
+
+> [!NOTE]
+> In glimpse 0.2.0 and earlier, an array was one sequence (`top = ["g", "g"]`).
+> Join the keys of such a sequence into one string (`top = ["gg"]`). glimpse
+> reports an old-style list that repeats a key or spells out one of the
+> action's default sequences, such as `help = ["g", "?"]`. Any other list of
+> single keys, like `bottom = ["z", "z", "b"]` written for the sequence `zzb`,
+> now binds each key alone, and can take a key from another action's defaults.
 
 ### Running commands
 
-`[[run]]` binds a key sequence to a shell command, run with `sh -c`. The command
+`[[run]]` binds key sequences to a shell command, run with `sh -c`. The command
 takes over the terminal until it exits, or runs in the background with
 `background = true`. It gets two environment variables: `$file`, the file's
 absolute path (empty for standard input), and `$line`, the line at the jump
@@ -455,12 +466,12 @@ target, which is the line you just jumped or searched to.
 ```toml
 # Open the current line in Neovim.
 [[run]]
-keys = ["s", "h"]
+keys = ["sh"]
 command = 'nvim +$line "$file"'
 
 # Copy the current line number without leaving glimpse.
 [[run]]
-keys = ["s", "y"]
+keys = ["sy", "<C-y>"]
 command = 'printf %s "$line" | wl-copy'
 background = true
 ```

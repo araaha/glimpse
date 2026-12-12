@@ -261,7 +261,7 @@ func TestCurrentLineFollowsScrolling(t *testing.T) {
 // a [[run]] command receives as $line.
 func TestCurrentLineMatchesRunLine(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
-	run := []RunCommand{{Keys: []string{"s", "h"}, Command: `printf '%s' "$line" > ` + out}}
+	run := []RunCommand{{Keys: []string{"sh"}, Command: `printf '%s' "$line" > ` + out}}
 	for _, tt := range []struct {
 		target string
 		keys   []string
@@ -309,7 +309,7 @@ func TestCurrentLinePastEOFMatchesRunLine(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			run := []RunCommand{{Keys: []string{"s", "h"}, Command: `printf '%s' "$line" > ` + out}}
+			run := []RunCommand{{Keys: []string{"sh"}, Command: `printf '%s' "$line" > ` + out}}
 			viewer := startReaderViewer(t, Options{CmdHeight: ui.CmdHeightWithSearch, CurrentLine: true, JumpTarget: jump, Run: run}, file, path, 20, 8, false)
 			viewer.press("=")
 			frame := waitFrame(t, viewer.frames, func(f ui.Frame) bool { return len(f.Lines) == 2 && len(markedRows(f)) == 1 })
@@ -337,7 +337,7 @@ func TestCurrentLineInFilterView(t *testing.T) {
 		t.Run(tt.target, func(t *testing.T) {
 			target, _ := ParseJumpTarget(tt.target)
 			out := filepath.Join(t.TempDir(), "out")
-			run := []RunCommand{{Keys: []string{"s", "h"}, Command: `printf '%s' "$line" > ` + out}}
+			run := []RunCommand{{Keys: []string{"sh"}, Command: `printf '%s' "$line" > ` + out}}
 			viewer := startTestViewer(t, Options{CmdHeight: ui.CmdHeightWithSearch, CurrentLine: true, JumpTarget: target, LineNumbers: true, Run: run, CurrentLineStyle: ui.Colors{BG: "#112233"}}, input, 20, 6)
 			viewer.press("&")
 			viewer.typeText("hit")

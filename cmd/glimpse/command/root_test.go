@@ -40,11 +40,13 @@ func TestCmdHeightConfiguration(t *testing.T) {
 		{name: "flag overrides TOML", config: "cmdheight = 2\n", args: []string{"--cmdheight=0"}, wantErr: noTerminal},
 		{name: "environment overrides TOML", config: "cmdheight = 2\n", env: "0", wantErr: noTerminal},
 		{name: "flag overrides environment", env: "2", args: []string{"--cmdheight=0"}, wantErr: noTerminal},
-		{name: "key sequence", config: "[keybinds]\ntop = ['g', 'g']\n", wantErr: noTerminal},
+		{name: "key sequence", config: "[keybinds]\ntop = ['gg']\n", wantErr: noTerminal},
+		{name: "several sequences", config: "[keybinds]\ntop = ['gg', 'K', '<C-Home>']\n", wantErr: noTerminal},
+		{name: "old one-key-per-entry sequence", config: "[keybinds]\ntop = ['g', 'g']\n", wantErr: `"g" is listed twice`},
 		{name: "not an array", config: "[keybinds]\ntop = 'gg'\n", wantErr: "'keybinds[top]' source data must be an array"},
 		{name: "non-string key", config: "[keybinds]\ntop = [1]\n", wantErr: "'keybinds[top][0]' expected type 'string'"},
 		{name: "unknown action", config: "[keybinds]\nunknown = ['x']\n", wantErr: "unknown keybind action"},
-		{name: "invalid token", config: "[keybinds]\ntop = ['gg']\n", wantErr: "invalid key"},
+		{name: "invalid token", config: "[keybinds]\ntop = ['<gg>']\n", wantErr: "invalid key"},
 		{name: "override default binding", config: "[keybinds]\ntop = ['G']\n", wantErr: noTerminal},
 		{name: "rebind Ctrl-C and Escape", config: "[keybinds]\nup = ['<C-c>']\ntop = ['<Esc>']\n", wantErr: noTerminal},
 		{name: "binding conflict", config: "[keybinds]\ntop = ['x']\nbottom = ['x']\n", wantErr: "bound to both"},
@@ -300,7 +302,7 @@ func TestRootLoadsFileAndKeySequence(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("GLIMPSE_CMDHEIGHT", "")
 	configPath := filepath.Join(dir, "test.toml")
-	if err := os.WriteFile(configPath, []byte("cmdheight = 1\n[keybinds]\ntop = ['t', 't']\n"), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte("cmdheight = 1\n[keybinds]\ntop = ['tt']\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	inputPath := filepath.Join(dir, "input.txt")

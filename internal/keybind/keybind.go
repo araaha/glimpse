@@ -4,7 +4,9 @@ package keybind
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -122,8 +124,9 @@ func Defaults() []Binding {
 	}
 }
 
-// Compile replaces the default sequences for each configured action. A TOML
-// array is one sequence: top = ["g", "g"]. An empty array disables that action.
+// Compile replaces the default sequences for each configured action. Each entry
+// of a TOML array is one whole sequence, so top = ["gg", "<Home>"] binds two.
+// An empty array disables that action.
 // Explicit sequences also replace matching default bindings for other actions.
 // Extra bindings, such as configured run commands, are added last and may not
 // share a sequence with any other binding.
@@ -211,15 +214,20 @@ func compile(defaults []Binding, overrides map[string][]string) (*Matcher, error
 		if !known[Action(name)] {
 			return nil, fmt.Errorf("unknown keybind action %q", name)
 		}
-		keys := make([]Key, 0, len(overrides[name]))
-		for _, token := range overrides[name] {
-			key, err := ParseKey(token)
-			if err != nil {
-				return nil, fmt.Errorf("keybind %s: %w", name, err)
-			}
-			keys = append(keys, key)
+		sequences, err := ParseSequences(overrides[name])
+		if err != nil {
+			return nil, fmt.Errorf("keybind %s: %w", name, err)
 		}
-		if len(keys) > 0 {
+		var defaultKeys [][]Key
+		for _, binding := range defaults {
+			if binding.Action == Action(name) {
+				defaultKeys = append(defaultKeys, binding.Keys)
+			}
+		}
+		if keys, old := oldSequence(sequences, defaultKeys); old {
+			return nil, fmt.Errorf("keybind %s: %s binds each key alone; each entry is a whole sequence, so write [%q] (to bind the keys alone, list them in another order)", name, tomlList(overrides[name]), Format(keys))
+		}
+		for _, keys := range sequences {
 			configured = append(configured, Binding{Action(name), keys})
 		}
 	}
@@ -228,13 +236,9 @@ func compile(defaults []Binding, overrides map[string][]string) (*Matcher, error
 		if _, replaced := overrides[string(binding.Action)]; replaced {
 			continue
 		}
-		claimed := false
-		for _, explicit := range configured {
-			if slices.Equal(binding.Keys, explicit.Keys) {
-				claimed = true
-				break
-			}
-		}
+		claimed := slices.ContainsFunc(configured, func(explicit Binding) bool {
+			return slices.Equal(binding.Keys, explicit.Keys)
+		})
 		if !claimed {
 			bindings = append(bindings, binding)
 		}
@@ -242,6 +246,111 @@ func compile(defaults []Binding, overrides map[string][]string) (*Matcher, error
 	bindings = append(bindings, configured...)
 	return NewMatcher(bindings)
 }
+
+// ParseSequences parses a configured list in which every entry is one whole
+// sequence. Listing the same sequence twice is an error: it is most likely a
+// sequence written in the old one-key-per-entry form, such as ["g", "g"].
+func ParseSequences(entries []string) ([][]Key, error) {
+	sequences := make([][]Key, 0, len(entries))
+	for _, entry := range entries {
+		keys, err := ParseSequence(entry)
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(sequences, func(other []Key) bool { return slices.Equal(other, keys) }); i >= 0 {
+			switch {
+			case entries[i] != entry:
+				return nil, fmt.Errorf("%q is listed twice (as %q and %q)", Format(keys), entries[i], entry)
+			case singleKeys(sequences) && len(keys) == 1:
+				return nil, fmt.Errorf("%q is listed twice; each entry is a whole sequence, so write the keys of one sequence together, as in %q", entry, strings.Join(entries, ""))
+			}
+			return nil, fmt.Errorf("%q is listed twice", entry)
+		}
+		sequences = append(sequences, keys)
+	}
+	return sequences, nil
+}
+
+func tomlList(entries []string) string {
+	quoted := make([]string, len(entries))
+	for i, entry := range entries {
+		quoted[i] = strconv.Quote(entry)
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+func singleKeys(sequences [][]Key) bool {
+	return !slices.ContainsFunc(sequences, func(keys []Key) bool { return len(keys) != 1 })
+}
+
+// oldSequence returns the default sequence that a list of single keys spells
+// out, such as "g?" for ["g", "?"]: the form in which an array was one
+// sequence. Such a list would now bind each key alone, and could take a key
+// from another action's defaults, so it is reported instead.
+func oldSequence(sequences [][]Key, defaults [][]Key) ([]Key, bool) {
+	if len(sequences) < 2 || !singleKeys(sequences) {
+		return nil, false
+	}
+	joined := slices.Concat(sequences...)
+	for _, keys := range defaults {
+		if slices.Equal(keys, joined) {
+			return keys, true
+		}
+	}
+	return nil, false
+}
+
+// ParseSequence splits a sequence written as in Vim, such as "zq", "g?" or
+// "<C-w>x", into keys. A <...> name is one key and every other character is
+// its own key. <lt> is a literal <, as is a < not followed by a letter.
+func ParseSequence(text string) ([]Key, error) {
+	if text == "" {
+		return nil, fmt.Errorf("empty key sequence")
+	}
+	if !utf8.ValidString(text) {
+		return nil, fmt.Errorf("invalid key sequence %q", text)
+	}
+	var keys []Key
+	for rest := text; rest != ""; {
+		if rest[0] == '<' && len(rest) > 1 && isLetter(rest[1]) {
+			end := strings.IndexByte(rest, '>')
+			if end > 0 && rest[end-1] == '-' && end+1 < len(rest) && rest[end+1] == '>' {
+				if _, err := ParseKey(rest[:end+1]); err != nil {
+					end++ // a modified >, such as <M->>, rather than <C--> then >
+				}
+			}
+			if end < 0 {
+				return nil, fmt.Errorf("invalid key sequence %q (write <lt> for a literal <)", text)
+			}
+			name := rest[:end+1]
+			key := Key("<")
+			if name != "<lt>" {
+				var err error
+				if key, err = ParseKey(name); err != nil {
+					if keyName.MatchString(name) {
+						return nil, fmt.Errorf("invalid key %q in %q (key names are case-sensitive, as in <C-x>, <S-Tab> or <PageUp>)", name, text)
+					}
+					return nil, fmt.Errorf("invalid key %q in %q (write <lt> for a literal <)", name, text)
+				}
+			}
+			keys, rest = append(keys, key), rest[len(name):]
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(rest)
+		key, err := ParseKey(string(r))
+		if err != nil {
+			return nil, fmt.Errorf("invalid key %q in %q", string(r), text)
+		}
+		keys, rest = append(keys, key), rest[size:]
+	}
+	return keys, nil
+}
+
+// keyName matches what was meant as a key name, such as <c-x> or <pageup>,
+// rather than a literal < followed by text.
+var keyName = regexp.MustCompile(`^<([A-Za-z]-)*[A-Za-z0-9]+>$`)
+
+func isLetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
 
 // ParseKey accepts one literal character or a named key in Vim-style notation.
 func ParseKey(token string) (Key, error) {
@@ -298,7 +407,7 @@ func ParseKey(token string) (Key, error) {
 			return Key("<" + modifier + base + ">"), nil
 		}
 	}
-	return "", fmt.Errorf("invalid key %q (use separate array entries for a sequence)", token)
+	return "", fmt.Errorf("invalid key %q", token)
 }
 
 // Descriptions explain each action for the help screen.
@@ -368,12 +477,18 @@ func Actions() (view, prompt []Action) {
 	return unique(Defaults()), unique(searchDefaults())
 }
 
-// Format writes a sequence the way it is configured, joining its keys.
+// Format writes a sequence the way it is configured, joining its keys, so
+// ParseSequence reads it back.
 func Format(keys []Key) string {
 	var text strings.Builder
 	for _, key := range keys {
-		if key == " " {
+		switch {
+		case key == " ":
 			key = "<Space>"
+		case key == "<":
+			key = "<lt>"
+		case strings.HasSuffix(string(key), "- >"):
+			key = Key(strings.TrimSuffix(string(key), " >") + "Space>")
 		}
 		text.WriteString(string(key))
 	}
