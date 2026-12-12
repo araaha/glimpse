@@ -16,8 +16,14 @@ func TestReferenceConfigListsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	section := text[strings.Index(text, "[keybinds]"):]
-	section = section[:strings.Index(section, "\n\n# Bind")]
+	start := strings.Index(text, "\n[keybinds]\n")
+	if start < 0 {
+		t.Fatal("glimpse.toml has no [keybinds] table")
+	}
+	section, _, found := strings.Cut(text[start:], "\n\n# Bind")
+	if !found {
+		t.Fatal(`glimpse.toml has no "# Bind" comment after [keybinds]`)
+	}
 	documented := make(map[Action][]string)
 	quoted := regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 	line := regexp.MustCompile(`(?m)^#([a-z-]+) = \[((?:` + quoted.String() + `(?:, )?)*)\]`)

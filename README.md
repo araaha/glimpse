@@ -448,10 +448,12 @@ at startup. The reference [`glimpse.toml`](glimpse.toml) lists every action's
 defaults.
 
 > [!NOTE]
-> Before this change, an array was one sequence (`top = ["g", "g"]`). Join the
-> keys of such a sequence into one string (`top = ["gg"]`). glimpse reports a
-> repeated key such as `["g", "g"]`, but a list like `["t", "s"]` now means
-> "t or s" and is not reported.
+> In glimpse 0.2.0 and earlier, an array was one sequence (`top = ["g", "g"]`).
+> Join the keys of such a sequence into one string (`top = ["gg"]`). glimpse
+> reports an old-style list that repeats a key or spells out one of the
+> action's default sequences, such as `help = ["g", "?"]`. Any other list of
+> single keys, like `bottom = ["z", "z", "b"]` written for the sequence `zzb`,
+> now binds each key alone, and can take a key from another action's defaults.
 
 ### Running commands
 

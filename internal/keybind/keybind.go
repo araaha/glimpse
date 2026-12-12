@@ -4,7 +4,9 @@ package keybind
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -216,6 +218,15 @@ func compile(defaults []Binding, overrides map[string][]string) (*Matcher, error
 		if err != nil {
 			return nil, fmt.Errorf("keybind %s: %w", name, err)
 		}
+		var defaultKeys [][]Key
+		for _, binding := range defaults {
+			if binding.Action == Action(name) {
+				defaultKeys = append(defaultKeys, binding.Keys)
+			}
+		}
+		if keys, old := oldSequence(sequences, defaultKeys); old {
+			return nil, fmt.Errorf("keybind %s: %s binds each key alone; each entry is a whole sequence, so write [%q] (to bind the keys alone, list them in another order)", name, tomlList(overrides[name]), Format(keys))
+		}
 		for _, keys := range sequences {
 			configured = append(configured, Binding{Action(name), keys})
 		}
@@ -246,12 +257,47 @@ func ParseSequences(entries []string) ([][]Key, error) {
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(sequences, func(other []Key) bool { return slices.Equal(other, keys) }) {
-			return nil, fmt.Errorf("%q is listed twice; each entry is a whole sequence now, so write the keys of one sequence together, as in %q", entry, strings.Join(entries, ""))
+		if i := slices.IndexFunc(sequences, func(other []Key) bool { return slices.Equal(other, keys) }); i >= 0 {
+			switch {
+			case entries[i] != entry:
+				return nil, fmt.Errorf("%q is listed twice (as %q and %q)", Format(keys), entries[i], entry)
+			case singleKeys(sequences) && len(keys) == 1:
+				return nil, fmt.Errorf("%q is listed twice; each entry is a whole sequence, so write the keys of one sequence together, as in %q", entry, strings.Join(entries, ""))
+			}
+			return nil, fmt.Errorf("%q is listed twice", entry)
 		}
 		sequences = append(sequences, keys)
 	}
 	return sequences, nil
+}
+
+func tomlList(entries []string) string {
+	quoted := make([]string, len(entries))
+	for i, entry := range entries {
+		quoted[i] = strconv.Quote(entry)
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+func singleKeys(sequences [][]Key) bool {
+	return !slices.ContainsFunc(sequences, func(keys []Key) bool { return len(keys) != 1 })
+}
+
+// oldSequence returns the default sequence that a list of single keys spells
+// out, such as "g?" for ["g", "?"]: the form in which an array was one
+// sequence. Such a list would now bind each key alone, and could take a key
+// from another action's defaults, so it is reported instead.
+func oldSequence(sequences [][]Key, defaults [][]Key) ([]Key, bool) {
+	if len(sequences) < 2 || !singleKeys(sequences) {
+		return nil, false
+	}
+	joined := slices.Concat(sequences...)
+	for _, keys := range defaults {
+		if slices.Equal(keys, joined) {
+			return keys, true
+		}
+	}
+	return nil, false
 }
 
 // ParseSequence splits a sequence written as in Vim, such as "zq", "g?" or
@@ -268,6 +314,11 @@ func ParseSequence(text string) ([]Key, error) {
 	for rest := text; rest != ""; {
 		if rest[0] == '<' && len(rest) > 1 && isLetter(rest[1]) {
 			end := strings.IndexByte(rest, '>')
+			if end > 0 && rest[end-1] == '-' && end+1 < len(rest) && rest[end+1] == '>' {
+				if _, err := ParseKey(rest[:end+1]); err != nil {
+					end++ // a modified >, such as <M->>, rather than <C--> then >
+				}
+			}
 			if end < 0 {
 				return nil, fmt.Errorf("invalid key sequence %q (write <lt> for a literal <)", text)
 			}
@@ -276,6 +327,9 @@ func ParseSequence(text string) ([]Key, error) {
 			if name != "<lt>" {
 				var err error
 				if key, err = ParseKey(name); err != nil {
+					if keyName.MatchString(name) {
+						return nil, fmt.Errorf("invalid key %q in %q (key names are case-sensitive, as in <C-x>, <S-Tab> or <PageUp>)", name, text)
+					}
 					return nil, fmt.Errorf("invalid key %q in %q (write <lt> for a literal <)", name, text)
 				}
 			}
@@ -291,6 +345,10 @@ func ParseSequence(text string) ([]Key, error) {
 	}
 	return keys, nil
 }
+
+// keyName matches what was meant as a key name, such as <c-x> or <pageup>,
+// rather than a literal < followed by text.
+var keyName = regexp.MustCompile(`^<([A-Za-z]-)*[A-Za-z0-9]+>$`)
 
 func isLetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
 
@@ -424,11 +482,13 @@ func Actions() (view, prompt []Action) {
 func Format(keys []Key) string {
 	var text strings.Builder
 	for _, key := range keys {
-		switch key {
-		case " ":
+		switch {
+		case key == " ":
 			key = "<Space>"
-		case "<":
+		case key == "<":
 			key = "<lt>"
+		case strings.HasSuffix(string(key), "- >"):
+			key = Key(strings.TrimSuffix(string(key), " >") + "Space>")
 		}
 		text.WriteString(string(key))
 	}

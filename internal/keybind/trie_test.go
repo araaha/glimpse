@@ -431,6 +431,14 @@ func TestParseSequence(t *testing.T) {
 		">":            {">"},
 		"界x":           {"界", "x"},
 		"<M-b><S-Tab>": {"<M-b>", "<S-Tab>"},
+		"<M->>":        {"<M->>"},
+		"<C->>x":       {"<C->>", "x"},
+		"<C-M->>":      {"<C-M->>"},
+		"<C-->>":       {"<C-->", ">"},
+		"<M-<>":        {"<M-<>"},
+		"<C-<>":        {"<C-<>"},
+		"<C-Space>":    {"<C- >"},
+		"<M-Space>g":   {"<M- >", "g"},
 	} {
 		got, err := ParseSequence(text)
 		if err != nil || !reflect.DeepEqual(got, want) {
@@ -445,6 +453,61 @@ func TestParseSequence(t *testing.T) {
 	for _, text := range []string{"", "<C-x", "<bad>", "<gg>", "a<Foo>", "<C->", "\x01", "\xff"} {
 		if got, err := ParseSequence(text); err == nil {
 			t.Errorf("ParseSequence(%q) = %q, want an error", text, got)
+		}
+	}
+	for text, hint := range map[string]string{
+		"<c-x>":   "case-sensitive",
+		"<s-tab>": "case-sensitive",
+		"<LT>":    "case-sensitive",
+		"<C-x":    "<lt>",
+		"<a b>":   "<lt>",
+	} {
+		if _, err := ParseSequence(text); err == nil || !strings.Contains(err.Error(), hint) {
+			t.Errorf("ParseSequence(%q) error = %v, want a hint with %q", text, err, hint)
+		}
+	}
+}
+
+func TestFormatSpace(t *testing.T) {
+	for keys, want := range map[Key]string{" ": "<Space>", "<C- >": "<C-Space>", "<C-M- >": "<C-M-Space>", "<M->>": "<M->>"} {
+		if got := Format([]Key{keys}); got != want {
+			t.Errorf("Format(%q) = %q, want %q", keys, got, want)
+		}
+	}
+}
+
+func TestOldOneSequenceForm(t *testing.T) {
+	for _, tt := range []struct {
+		overrides map[string][]string
+		want      string
+	}{
+		{map[string][]string{"help": {"g", "?"}}, `["g", "?"] binds each key alone; each entry is a whole sequence, so write ["g?"]`},
+		{map[string][]string{"toggle-highlight": {"t", "s"}}, `write ["ts"]`},
+		{map[string][]string{"next-section": {"]", "]"}}, `as in "]]"`},
+		{map[string][]string{"top": {"g", "g"}}, `as in "gg"`},
+		{map[string][]string{"search-cancel": {"<C-c>", "<Esc>", "<C-c>"}}, `"<C-c>" is listed twice`},
+		{map[string][]string{"top": {"gg", "K", "gg"}}, `"gg" is listed twice`},
+		{map[string][]string{"top": {"<C-X>", "<C-x>"}}, `"<C-x>" is listed twice (as "<C-X>" and "<C-x>")`},
+	} {
+		_, err := Compile(tt.overrides)
+		if err == nil {
+			_, err = CompileSearch(tt.overrides)
+		}
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%v: error %v, want %q", tt.overrides, err, tt.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "ggKgg") {
+			t.Errorf("%v: error suggests joining whole sequences: %v", tt.overrides, err)
+		}
+	}
+	// Single keys that spell no default sequence of the action are a list.
+	m, err := Compile(map[string][]string{"help": {"?", "H"}, "search-backward": {"<M-/>"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []Key{"?", "H"} {
+		if got := m.Feed(key); !reflect.DeepEqual(got, []Command{{Action: Help}}) {
+			t.Fatalf("%s = %v, want help", key, got)
 		}
 	}
 }
