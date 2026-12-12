@@ -161,7 +161,7 @@ func TestRunSearchEditingHistoryAndRebinding(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	options := Options{
 		Keybinds: map[string][]string{
-			"search-forward": {"s", "s"}, "search-accept": {"<M-s>"},
+			"search-forward": {"ss"}, "search-accept": {"<M-s>"},
 			"search-word-left": {"<M-h>"}, "search-word-right": {"<M-l>"},
 		},
 	}
@@ -225,8 +225,8 @@ func TestRunSearchModeSwitchRetriesKeysInNewMode(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	viewer := startTestViewer(t, Options{
 		Keybinds: map[string][]string{
-			"search-forward": {"s"}, "up": {"s", "x", "x"},
-			"search-cancel": {"g"}, "search-left": {"g", "g"},
+			"search-forward": {"s"}, "up": {"sxx"},
+			"search-cancel": {"g"}, "search-left": {"gg"},
 		},
 	}, "one\ntwo\nthree", 12, 2)
 	// s is a completed search binding, but also a prefix of sxx. The suffix
@@ -346,7 +346,7 @@ func TestRunCommandNavigationClearsSearchAnchor(t *testing.T) {
 
 func TestRunPasteSettlesPendingLiteralPrefix(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	viewer := startTestViewer(t, Options{Keybinds: map[string][]string{"search-left": {"j", "j"}, "search-accept": {"j"}}}, "one\ntwo", 12, 2)
+	viewer := startTestViewer(t, Options{Keybinds: map[string][]string{"search-left": {"jj"}, "search-accept": {"j"}}}, "one\ntwo", 12, 2)
 	viewer.press("/", "j")
 	viewer.screen.EventQ() <- tcell.NewEventPaste(true)
 	viewer.typeText("abc")
@@ -636,7 +636,7 @@ func TestRunCancelFallbackPreservesFollowingQuit(t *testing.T) {
 
 func TestRunCancelFallbackPreservesFollowingPrefix(t *testing.T) {
 	viewer := startTestViewer(t, Options{Keybinds: map[string][]string{
-		"cancel": {"g"}, "quit": {"z", "q"},
+		"cancel": {"g"}, "quit": {"zq"},
 	}}, "one\ntwo\nthree\nfour", 8, 2)
 	viewer.press("g", "z", "q")
 	viewer.expectExit(t)
@@ -683,7 +683,7 @@ func TestRunCountedGotoLogicalLine(t *testing.T) {
 		binding []string
 	}{
 		{"default", Options{Follow: true}, []string{"G"}},
-		{"rebound", Options{Keybinds: map[string][]string{"bottom": {"z", "z"}}}, []string{"z", "z"}},
+		{"rebound", Options{Keybinds: map[string][]string{"bottom": {"zz"}}}, []string{"z", "z"}},
 		{"ambiguous", Options{Keybinds: map[string][]string{"bottom": {"g"}}}, []string{"g"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -728,7 +728,7 @@ func TestRunFollowAndNavigationInSameActionBatch(t *testing.T) {
 		fmt.Fprintf(&input, "row%02d\n", row)
 	}
 	viewer := startTestViewer(t, Options{Keybinds: map[string][]string{
-		"follow": {"x"}, "top": {"x", "x"},
+		"follow": {"x"}, "top": {"xx"},
 	}}, input.String(), 8, 5)
 	viewer.press("j")
 	waitFrame(t, viewer.frames, firstFrameLine("row01"))

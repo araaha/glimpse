@@ -45,14 +45,22 @@ func helpLines(view, prompt *keybind.Matcher, runs map[keybind.Action]RunCommand
 			}
 			return run.Command
 		}
+		var order []keybind.Action
+		keys := make(map[keybind.Action][]string)
 		for _, binding := range view.Bindings() {
-			if run, ok := runs[binding.Action]; ok {
-				key := keybind.Format(binding.Keys)
-				if run.Name != "" {
-					key += "  :" + run.Name
+			if _, ok := runs[binding.Action]; ok {
+				if keys[binding.Action] == nil {
+					order = append(order, binding.Action)
 				}
-				current.rows = append(current.rows, [2]string{key, describe(run)})
+				keys[binding.Action] = append(keys[binding.Action], keybind.Format(binding.Keys))
 			}
+		}
+		for _, action := range order {
+			run, key := runs[action], strings.Join(keys[action], "  ")
+			if run.Name != "" {
+				key += "  :" + run.Name
+			}
+			current.rows = append(current.rows, [2]string{key, describe(run)})
 		}
 		var unbound []RunCommand
 		for _, run := range runs {

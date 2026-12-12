@@ -17,10 +17,10 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-// RunCommand binds a key sequence to a shell command, as configured by [[run]].
+// RunCommand binds key sequences to a shell command, as configured by [[run]].
 type RunCommand struct {
-	Name       string // optional: runs the command from ":NAME args"
-	Keys       []string
+	Name       string   // optional: runs the command from ":NAME args"
+	Keys       []string // each entry is one whole sequence, such as "sh"
 	Command    string
 	Background bool // run detached instead of handing the terminal over
 	label      string
@@ -51,17 +51,15 @@ func runBindings(runs []RunCommand) ([]keybind.Binding, map[keybind.Action]RunCo
 		if strings.TrimSpace(run.Command) == "" {
 			return nil, nil, fmt.Errorf("%s: command must not be empty", action)
 		}
-		keys := make([]keybind.Key, 0, len(run.Keys))
-		for _, token := range run.Keys {
-			key, err := keybind.ParseKey(token)
-			if err != nil {
-				return nil, nil, fmt.Errorf("%s: %w", action, err)
-			}
-			keys = append(keys, key)
+		sequences, err := keybind.ParseSequences(run.Keys)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", action, err)
 		}
-		if len(keys) > 0 {
+		for _, keys := range sequences {
 			bindings = append(bindings, keybind.Binding{Action: action, Keys: keys})
-			run.label = keybind.Format(keys)
+		}
+		if len(sequences) > 0 {
+			run.label = keybind.Format(sequences[0])
 		} else {
 			run.label = run.Name
 		}

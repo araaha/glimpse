@@ -28,10 +28,10 @@ func TestReadRunTables(t *testing.T) {
 		}
 		return options.Run, nil
 	}
-	runs, err := parse("[[run]]\nkeys = ['s', 'h']\ncommand = 'nvim +$line \"$file\"'\n\n[[run]]\nkeys = ['<C-y>']\ncommand = 'wl-copy'\nbackground = true\n")
+	runs, err := parse("[[run]]\nkeys = ['sh']\ncommand = 'nvim +$line \"$file\"'\n\n[[run]]\nkeys = ['<C-y>', 'Y']\ncommand = 'wl-copy'\nbackground = true\n")
 	want := []app.RunCommand{
-		{Keys: []string{"s", "h"}, Command: `nvim +$line "$file"`},
-		{Keys: []string{"<C-y>"}, Command: "wl-copy", Background: true},
+		{Keys: []string{"sh"}, Command: `nvim +$line "$file"`},
+		{Keys: []string{"<C-y>", "Y"}, Command: "wl-copy", Background: true},
 	}
 	if err != nil || !reflect.DeepEqual(runs, want) {
 		t.Fatalf("runs = %+v, %v", runs, err)

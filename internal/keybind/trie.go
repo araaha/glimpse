@@ -47,7 +47,7 @@ func NewMatcher(bindings []Binding) (*Matcher, error) {
 			n = n.children[key]
 		}
 		if n.action != "" {
-			return nil, fmt.Errorf("key sequence %v is bound to both %s and %s", binding.Keys, n.action, binding.Action)
+			return nil, fmt.Errorf("key sequence %q is bound to both %s and %s", Format(binding.Keys), n.action, binding.Action)
 		}
 		n.action = binding.Action
 	}

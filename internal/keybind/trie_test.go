@@ -130,7 +130,7 @@ func TestAmbiguousPrefixes(t *testing.T) {
 }
 
 func TestOverridesReplaceAliasesAndCanDisable(t *testing.T) {
-	m, err := Compile(map[string][]string{"top": {"t", "t"}, "quit": {}})
+	m, err := Compile(map[string][]string{"top": {"tt"}, "quit": {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,10 +147,12 @@ func TestOverridesReplaceAliasesAndCanDisable(t *testing.T) {
 
 func TestInvalidConfiguration(t *testing.T) {
 	for name, overrides := range map[string]map[string][]string{
-		"unknown action":              {"explode": {"x"}},
-		"whole sequence in one token": {"top": {"gg"}},
-		"duplicate explicit binding":  {"top": {"G"}, "bottom": {"G"}},
-		"empty token":                 {"top": {""}},
+		"unknown action":             {"explode": {"x"}},
+		"one key per entry":          {"top": {"g", "g"}},
+		"unknown key name":           {"top": {"<gg>"}},
+		"unclosed key name":          {"top": {"<C-x"}},
+		"duplicate explicit binding": {"top": {"G"}, "bottom": {"G"}},
+		"empty token":                {"top": {""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Compile(overrides); err == nil {
@@ -174,7 +176,7 @@ func TestRebindSpecialKeys(t *testing.T) {
 
 func TestSpecialKeysInSequences(t *testing.T) {
 	m, err := Compile(map[string][]string{
-		"top": {"<Esc>", "g"}, "bottom": {"<C-c>", "g"}, "cancel": {}, "quit": {},
+		"top": {"<Esc>g"}, "bottom": {"<C-c>g"}, "cancel": {}, "quit": {},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -223,9 +225,9 @@ func TestNumericPrefixes(t *testing.T) {
 		{"cancel clears count", []Key{"5", "<Esc>", "G"}, nil, []Command{{Action: Cancel, Count: 5}, {Action: Bottom}}},
 		{"unknown key clears count", []Key{"5", "x", "G"}, nil, []Command{{Action: Bottom}}},
 		{"mismatch clears count", []Key{"5", "g", "G"}, nil, []Command{{Action: Bottom}}},
-		{"rebound bottom", []Key{"5", "0", "z", "z"}, map[string][]string{"bottom": {"z", "z"}}, []Command{{Action: Bottom, Count: 50}}},
-		{"digit binding wins", []Key{"5", "0"}, map[string][]string{"bottom": {"5", "0"}}, []Command{{Action: Bottom}}},
-		{"digit inside sequence", []Key{"z", "5"}, map[string][]string{"bottom": {"z", "5"}}, []Command{{Action: Bottom}}},
+		{"rebound bottom", []Key{"5", "0", "z", "z"}, map[string][]string{"bottom": {"zz"}}, []Command{{Action: Bottom, Count: 50}}},
+		{"digit binding wins", []Key{"5", "0"}, map[string][]string{"bottom": {"50"}}, []Command{{Action: Bottom}}},
+		{"digit inside sequence", []Key{"z", "5"}, map[string][]string{"bottom": {"z5"}}, []Command{{Action: Bottom}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, err := Compile(tt.overrides)
@@ -304,7 +306,7 @@ func TestSearchBindingsAndInsertion(t *testing.T) {
 }
 
 func TestSearchRebindingSequencesAndFallback(t *testing.T) {
-	m, err := CompileSearch(map[string][]string{"search-word-left": {"x", "x"}, "search-cancel": {"<C-w>"}})
+	m, err := CompileSearch(map[string][]string{"search-word-left": {"xx"}, "search-cancel": {"<C-w>"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,5 +410,73 @@ func TestArgumentActions(t *testing.T) {
 	}
 	if got := feed("m"); len(got) != 0 || matcher.Pending() {
 		t.Fatalf("the replaced m = %v", got)
+	}
+}
+
+func TestParseSequence(t *testing.T) {
+	for text, want := range map[string][]Key{
+		"q":            {"q"},
+		"zq":           {"z", "q"},
+		"g?":           {"g", "?"},
+		"<C-w>":        {"<C-w>"},
+		"<C-W>x":       {"<C-w>", "x"},
+		"<Esc>g":       {"<Esc>", "g"},
+		"<Space>":      {" "},
+		" ":            {" "},
+		"<lt>":         {"<"},
+		"<lt>C-w>":     {"<", "C", "-", "w", ">"},
+		"<":            {"<"},
+		"<<":           {"<", "<"},
+		"<1>":          {"<", "1", ">"},
+		">":            {">"},
+		"界x":           {"界", "x"},
+		"<M-b><S-Tab>": {"<M-b>", "<S-Tab>"},
+	} {
+		got, err := ParseSequence(text)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("ParseSequence(%q) = (%q, %v), want %q", text, got, err, want)
+		}
+		if err == nil {
+			if again, err := ParseSequence(Format(got)); err != nil || !reflect.DeepEqual(again, got) {
+				t.Errorf("ParseSequence(Format(%q)) = (%q, %v)", got, again, err)
+			}
+		}
+	}
+	for _, text := range []string{"", "<C-x", "<bad>", "<gg>", "a<Foo>", "<C->", "\x01", "\xff"} {
+		if got, err := ParseSequence(text); err == nil {
+			t.Errorf("ParseSequence(%q) = %q, want an error", text, got)
+		}
+	}
+}
+
+func TestSeveralSequencesForOneAction(t *testing.T) {
+	m, err := Compile(map[string][]string{"top": {"gt", "K", "<C-Home>"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, keys := range [][]Key{{"g", "t"}, {"K"}, {"<C-Home>"}} {
+		var got []Command
+		for _, key := range keys {
+			got = append(got, m.Feed(key)...)
+		}
+		if !reflect.DeepEqual(got, []Command{{Action: Top}}) {
+			t.Fatalf("%v = %v, want top", keys, got)
+		}
+	}
+	m.Feed("g")
+	if got := m.Feed("g"); len(got) != 0 {
+		t.Fatalf("replaced default gg fired %v", got)
+	}
+	m.Cancel()
+	if got := m.Feed("<Home>"); len(got) != 0 {
+		t.Fatalf("replaced default <Home> fired %v", got)
+	}
+	for _, overrides := range []map[string][]string{{"top": {"g", "g"}}, {"top": {"<C-X>", "K", "<C-x>"}}} {
+		if _, err := Compile(overrides); err == nil || !strings.Contains(err.Error(), "listed twice") {
+			t.Errorf("%v: error %v, want listed twice", overrides, err)
+		}
+	}
+	if _, err := Compile(map[string][]string{"top": {"x"}, "bottom": {"y", "x"}}); err == nil || !strings.Contains(err.Error(), `"x" is bound to both`) {
+		t.Errorf("conflict error = %v", err)
 	}
 }

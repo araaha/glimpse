@@ -718,10 +718,18 @@ override those colors in that mode, e.g.
 caps follow the mode's background.
 .TP
 .B [keybinds]
-.IB action " = [" keys... ]
-replaces all default keys of an action with one key sequence, e.g.
-.BR "top = [\(dqg\(dq, \(dqg\(dq]" ;
+.IB action " = [" sequences... ]
+replaces all default keys of an action with the listed key sequences, e.g.
+.BR "top = [\(dqgg\(dq, \(dq<Home>\(dq]" ;
 an empty array disables it.
+Each entry is one whole sequence, written as in vim:
+.BR zq ,
+.BR <C\-w> ,
+.BR <M\-b>x ;
+.B <lt>
+is a literal
+.BR < .
+A sequence listed twice in one action is an error.
 View actions:
 quit, cancel, top, bottom, up, down, page\-up, page\-down, half\-page\-up,
 half\-page\-down, follow, toggle\-status, search\-forward, search\-backward,
@@ -741,7 +749,7 @@ Keys may be written as
 .B [[run]]
 binds
 .B keys
-(one sequence, as in
+(a list of sequences, as in
 .BR [keybinds] )
 to a shell
 .BR command ,
@@ -802,11 +810,11 @@ For example:
 .RS
 .nf
 [[run]]
-keys = ["s", "h"]
+keys = ["sh"]
 command = \(aqnvim +$line "$file"\(aq
 
 [[run]]
-keys = ["s", "y"]
+keys = ["sy", "<C\-y>"]
 command = \(aqprintf %s "$line" | wl\-copy\(aq
 background = true
 .fi
